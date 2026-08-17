@@ -1,0 +1,523 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:real_time_chat/core/theme/app_theme.dart';
+import 'package:real_time_chat/core/utils/app_date_utils.dart';
+import 'package:real_time_chat/models/message_model.dart';
+import 'package:real_time_chat/views/chat_detail/widgets/media_preview.dart';
+import 'package:real_time_chat/views/chat_detail/widgets/video_preview.dart';
+
+/// A single message bubble that adapts its appearance based on whether
+/// the message was sent by the current user or received from the other.
+///
+/// Supports text and image message types with read receipt icons.
+class MessageBubble extends StatelessWidget {
+  const MessageBubble({
+    super.key,
+    required this.message,
+    required this.isOwn,
+    this.showTimestamp = true,
+    this.onReply,
+    this.onForward,
+  });
+
+  final MessageModel message;
+  final bool isOwn;
+  final bool showTimestamp;
+  final VoidCallback? onReply;
+  final VoidCallback? onForward;
+  final Function(String emoji)? onReact;
+  final VoidCallback? onDeleteForEveryone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: isOwn ? Alignment.centerRight : Alignment.centerLeft,
+      child: GestureDetector(
+        onLongPress: () => _showActionMenu(context),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.of(context).size.width * 0.75,
+            minWidth: 80,
+          ),
+          child: Container(
+            margin: EdgeInsets.only(
+              top: 2,
+              bottom: 2,
+              left: isOwn ? 64 : 12,
+              right: isOwn ? 12 : 64,
+            ),
+            decoration: BoxDecoration(
+              gradient: isOwn ? AppTheme.primaryGradient : null,
+              color: isOwn ? null : AppTheme.surfaceLight,
+              borderRadius: BorderRadius.only(
+                topLeft: const Radius.circular(16),
+                topRight: const Radius.circular(16),
+                bottomLeft: Radius.circular(isOwn ? 16 : 4),
+                bottomRight: Radius.circular(isOwn ? 4 : 16),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.04),
+                  blurRadius: 4,
+                  offset: const Offset(0, 1),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!isOwn && message.senderName != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12, right: 12, top: 8, bottom: 2),
+                    child: Text(
+                      message.senderName!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.primaryColor,
+                      ),
+                    ),
+                  ),
+                ClipRRect(
+                  borderRadius: BorderRadius.only(
+                    topLeft: const Radius.circular(16),
+                    topRight: const Radius.circular(16),
+                    bottomLeft: Radius.circular(isOwn ? 16 : 4),
+                    bottomRight: Radius.circular(isOwn ? 4 : 16),
+                  ),
+                  child: message.deletedForEveryone
+                      ? _DeletedContent(isOwn: isOwn)
+                      : message.isImage
+                          ? _ImageContent(message: message, isOwn: isOwn)
+                          : message.isVideo
+                              ? _VideoContent(message: message, isOwn: isOwn)
+                              : _TextContent(
+                                  message: message,
+                                  isOwn: isOwn,
+                                  showTimestamp: showTimestamp,
+                                  hasNameHeader: !isOwn && message.senderName != null,
+                                ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showActionMenu(BuildContext context) {
+    if (message.deletedForEveryone) return;
+    
+    final reactionsList = ['❤️', '😂', '👍', '😮', '😢', '🔥'];
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            Container(width: 40, height: 4, decoration: BoxDecoration(color: Theme.of(context).dividerColor, borderRadius: BorderRadius.circular(2))),
+            const SizedBox(height: 16),
+            // Reaction picker
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: reactionsList.map((emoji) {
+                  return GestureDetector(
+                    onTap: () {
+                      Navigator.pop(context);
+                      if (onReact != null) onReact!(emoji);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surfaceVariant,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(emoji, style: const TextStyle(fontSize: 24)),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Divider(),
+            if (message.text != null && !message.isImage && !message.isVideo)
+              ListTile(
+                leading: const Icon(Icons.copy_rounded, color: AppTheme.primaryColor),
+                title: const Text('Copy Text'),
+                onTap: () {
+                  Navigator.pop(context);
+                  Clipboard.setData(ClipboardData(text: message.text!));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Message copied'), behavior: SnackBarBehavior.floating),
+                  );
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.reply_rounded, color: AppTheme.primaryColor),
+              title: const Text('Reply'),
+              onTap: () {
+                Navigator.pop(context);
+                if (onReply != null) onReply!();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.forward_rounded, color: AppTheme.primaryColor),
+              title: const Text('Forward'),
+              onTap: () {
+                Navigator.pop(context);
+                if (onForward != null) onForward!();
+              },
+            ),
+            if (isOwn && onDeleteForEveryone != null)
+              ListTile(
+                leading: const Icon(Icons.delete_forever_rounded, color: AppTheme.errorColor),
+                title: const Text('Delete for everyone', style: TextStyle(color: AppTheme.errorColor)),
+                onTap: () {
+                  Navigator.pop(context);
+                  onDeleteForEveryone!();
+                },
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Deleted content ───────────────────────────────────────────────────────
+
+class _DeletedContent extends StatelessWidget {
+  const _DeletedContent({required this.isOwn});
+  final bool isOwn;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.block_rounded, size: 16, color: isOwn ? Colors.white54 : AppTheme.onSurfaceMutedLight),
+          const SizedBox(width: 8),
+          Text(
+            'This message was deleted',
+            style: TextStyle(
+              fontSize: 14,
+              fontStyle: FontStyle.italic,
+              color: isOwn ? Colors.white54 : AppTheme.onSurfaceMutedLight,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Text content ──────────────────────────────────────────────────────────
+
+class _TextContent extends StatelessWidget {
+  const _TextContent({
+    required this.message,
+    required this.isOwn,
+    required this.showTimestamp,
+    this.hasNameHeader = false,
+  });
+
+  final MessageModel message;
+  final bool isOwn;
+  final bool showTimestamp;
+  final bool hasNameHeader;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(left: 12, right: 12, top: hasNameHeader ? 2 : 10, bottom: 8),
+      child: Column(
+        crossAxisAlignment: isOwn ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          if (message.isForwarded)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.forward_rounded, size: 12, color: isOwn ? Colors.white70 : AppTheme.onSurfaceMutedLight),
+                  const SizedBox(width: 4),
+                  Text('Forwarded', style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: isOwn ? Colors.white70 : AppTheme.onSurfaceMutedLight)),
+                ],
+              ),
+            ),
+          if (message.replyToMessageText != null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: isOwn ? Colors.white.withOpacity(0.2) : AppTheme.borderLight,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                message.replyToMessageText!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: isOwn ? Colors.white : AppTheme.onSurfaceMutedLight,
+                ),
+              ),
+            ),
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            children: [
+              Text(
+                message.text ?? '',
+                style: TextStyle(
+                  color: isOwn
+                      ? Colors.white
+                      : AppTheme.onSurfaceLight,
+                  fontSize: 16,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (showTimestamp)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 2),
+                  child: _MessageMeta(message: message, isOwn: isOwn),
+                ),
+            ],
+          ),
+          if (message.reactions != null && message.reactions!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: message.reactions!.entries.map((e) {
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: isOwn ? Colors.white.withOpacity(0.2) : AppTheme.primaryColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: isOwn ? Colors.white24 : AppTheme.primaryColor.withOpacity(0.3)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(e.key, style: const TextStyle(fontSize: 12)),
+                        if (e.value.length > 1) ...[
+                          const SizedBox(width: 4),
+                          Text('${e.value.length}', style: TextStyle(fontSize: 10, color: isOwn ? Colors.white : AppTheme.primaryColor, fontWeight: FontWeight.bold)),
+                        ]
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Image content ─────────────────────────────────────────────────────────
+
+class _ImageContent extends StatelessWidget {
+  const _ImageContent({
+    required this.message,
+    required this.isOwn,
+  });
+
+  final MessageModel message;
+  final bool isOwn;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        MediaPreviewWidget(
+          mediaUrl: message.mediaUrl!,
+          messageId: message.id,
+        ),
+        Positioned(
+          bottom: 6,
+          right: 6,
+          child: Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.black45,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: _MessageMeta(
+              message: message,
+              isOwn: isOwn,
+              lightText: true,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ── Video content ─────────────────────────────────────────────────────────
+
+class _VideoContent extends StatelessWidget {
+  const _VideoContent({
+    required this.message,
+    required this.isOwn,
+  });
+
+  final MessageModel message;
+  final bool isOwn;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        VideoPreviewWidget(
+          mediaUrl: message.mediaUrl!,
+          messageId: message.id,
+        ),
+        Positioned(
+          bottom: 6,
+          right: 6,
+          child: Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.black45,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: _MessageMeta(
+              message: message,
+              isOwn: isOwn,
+              lightText: true,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ── Message meta (time + status) ──────────────────────────────────────────
+
+class _MessageMeta extends StatelessWidget {
+  const _MessageMeta({
+    required this.message,
+    required this.isOwn,
+    this.lightText = false,
+  });
+
+  final MessageModel message;
+  final bool isOwn;
+  final bool lightText;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Text(
+          AppDateUtils.formatMessageTime(message.timestamp),
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: lightText
+                ? Colors.white
+                : (isOwn
+                    ? Colors.white.withOpacity(0.9)
+                    : AppTheme.onSurfaceMutedLight),
+          ),
+        ),
+        if (isOwn) ...[
+          const SizedBox(width: 4),
+          _StatusIcon(status: message.status, lightText: lightText),
+        ],
+      ],
+    );
+  }
+}
+
+// ── Read receipt icon ─────────────────────────────────────────────────────
+
+class _StatusIcon extends StatelessWidget {
+  const _StatusIcon({required this.status, this.lightText = false});
+
+  final MessageStatus status;
+  final bool lightText;
+
+  @override
+  Widget build(BuildContext context) {
+    Color getIconColor() {
+      if (status == MessageStatus.read) {
+        return lightText ? Colors.blue : Colors.white;
+      }
+      return lightText ? Colors.white70 : Colors.white70;
+    }
+
+    switch (status) {
+      case MessageStatus.sent:
+        return Icon(Icons.check_rounded, size: 14, color: getIconColor());
+      case MessageStatus.delivered:
+        return Icon(Icons.done_all_rounded, size: 14, color: getIconColor());
+      case MessageStatus.read:
+        return Icon(Icons.done_all_rounded, size: 14, color: getIconColor());
+    }
+  }
+}
+
+/// A date separator shown between messages from different days.
+class DateSeparator extends StatelessWidget {
+  const DateSeparator({super.key, required this.date});
+
+  final DateTime date;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: Container(
+          padding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceLight,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.borderLight),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.02),
+                blurRadius: 2,
+                offset: const Offset(0, 1),
+              ),
+            ],
+          ),
+          child: Text(
+            AppDateUtils.formatSectionDate(date),
+            style: const TextStyle(
+              color: AppTheme.onSurfaceMutedLight,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

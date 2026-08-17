@@ -1,0 +1,96 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helper functions ────────────────────────────────────────────────────
+
+    /// Returns true if the request is from an authenticated user.
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    /// Returns true if the requesting user's UID matches the given userId.
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    /// Returns true if the requesting user is a participant in the given chat.
+    function isChatParticipant(chatData) {
+      return request.auth.uid in chatData.participants;
+    }
+
+    // ── Usernames collection (Unique Auth) ──────────────────────────────────
+    match /usernames/{username} {
+      // Anyone can check if a username exists
+      allow read: if true;
+      // Can only claim if they are assigning it to themselves
+      allow create: if request.resource.data.uid == request.auth.uid;
+      // Cannot change a username once claimed
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // ── Public Keys collection (E2EE) ───────────────────────────────────────
+    match /public_keys/{userId} {
+      // Anyone authenticated can fetch a public key to encrypt a message
+      allow read: if isAuthenticated();
+      // Only the owner can upload/update their public key
+      allow create, update: if isOwner(userId);
+      allow delete: if false;
+    }
+
+    // ── Users collection ────────────────────────────────────────────────────
+    // users/{userId}
+    match /users/{userId} {
+      // Anyone authenticated can read any user profile (for chat list, search)
+      allow read: if isAuthenticated();
+
+      // Only the user themselves can create or update their own document
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId);
+
+      // No one can delete user documents via client SDK
+      allow delete: if false;
+
+      // ── Subcollection: security (2FA secrets) ─────────────────────────────
+      match /security/{document=**} {
+        // Only the owner can read or write their security settings
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    // ── Chats collection ────────────────────────────────────────────────────
+    // chats/{chatId}
+    match /chats/{chatId} {
+      // Only participants can read the chat metadata
+      allow read: if isAuthenticated() &&
+                     isChatParticipant(resource.data);
+
+      // Either participant can create or update a chat document
+      allow create: if isAuthenticated() &&
+                       request.auth.uid in request.resource.data.participants;
+      allow update: if isAuthenticated() &&
+                       isChatParticipant(resource.data);
+
+      allow delete: if false;
+
+      // ── Messages subcollection ───────────────────────────────────────────
+      // chats/{chatId}/messages/{messageId}
+      match /messages/{messageId} {
+        // Only participants of the parent chat can read messages
+        allow read: if isAuthenticated() &&
+                       isChatParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data);
+
+        // Only the sender can create a message
+        allow create: if isAuthenticated() &&
+                         request.auth.uid == request.resource.data.senderId;
+
+        // Only participants can update (e.g. status changes)
+        allow update: if isAuthenticated() &&
+                         isChatParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data);
+
+        allow delete: if false;
+      }
+    }
+  }
+}
