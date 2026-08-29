@@ -82,41 +82,26 @@ class _ForwardChatList extends ConsumerWidget {
 
   Future<void> _forwardMessage(BuildContext context, WidgetRef ref, CachedChatModel chat) async {
     Navigator.pop(context);
-    
-    // We handle forwarding properly by routing it through the chatNotifier
-    // which delegates to the repository.
-    final notifier = ref.read(chatNotifierProvider.notifier);
-    
-    if (message.messageType == MessageType.text) {
-      // The sendMessage method in chatRepository is where isForwarded goes,
-      // but chatNotifier doesn't expose it directly yet.
-      // Since chatNotifier passes through to chatRepository, we will invoke the repo directly for forwarding.
-      await ref.read(chatRepositoryProvider).sendMessage(
-        chatId: chat.chatId,
-        senderId: currentUserId,
-        receiverId: chat.otherUserId,
-        text: message.text,
-        isForwarded: true,
-      );
-    } else if (message.messageType == MessageType.image) {
-      await ref.read(chatRepositoryProvider).sendMessage(
-        chatId: chat.chatId,
-        senderId: currentUserId,
-        receiverId: chat.otherUserId,
-        mediaUrl: message.mediaUrl,
-        messageType: MessageType.image,
-        isForwarded: true,
-      );
-    } else if (message.messageType == MessageType.video) {
-      await ref.read(chatRepositoryProvider).sendMessage(
-        chatId: chat.chatId,
-        senderId: currentUserId,
-        receiverId: chat.otherUserId,
-        mediaUrl: message.mediaUrl,
-        messageType: MessageType.video,
-        isForwarded: true,
-      );
-    }
+
+    // Forwarding goes straight to the repository because `isForwarded` isn't
+    // exposed on ChatNotifier.
+    //
+    // Passing `isGroup` matters: sendMessage rewrites `participants` to
+    // [sender, receiver] for 1-on-1 chats, and a group's `otherUserId` is the
+    // chat id itself — so forwarding into a group used to replace its entire
+    // member list with [me, groupId] and silently evict everyone.
+    await ref.read(chatRepositoryProvider).sendMessage(
+      chatId: chat.chatId,
+      senderId: currentUserId,
+      receiverId: chat.isGroup ? chat.chatId : chat.otherUserId,
+      text: message.messageType == MessageType.text ? message.text : null,
+      mediaUrl:
+          message.messageType == MessageType.text ? null : message.mediaUrl,
+      messageType: message.messageType,
+      isForwarded: true,
+      isGroup: chat.isGroup,
+      participants: chat.participants,
+    );
 
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

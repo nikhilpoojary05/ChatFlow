@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -26,6 +28,28 @@ class NotificationRepository {
   final FirebaseMessaging _messaging;
   final FlutterLocalNotificationsPlugin _localNotifications;
   final FirebaseFirestore _firestore;
+
+  final _openChatController = StreamController<String>.broadcast();
+
+  /// Chat IDs the user asked to open by tapping a notification.
+  ///
+  /// Covers all three entry points: a tap while the app is in the background,
+  /// a tap on a foreground (local) notification, and a cold start where the tap
+  /// is what launched the process.
+  Stream<String> get onOpenChat => _openChatController.stream;
+
+  StreamSubscription<String>? _tokenRefreshSub;
+
+  void dispose() {
+    _tokenRefreshSub?.cancel();
+    _openChatController.close();
+  }
+
+  void _requestOpenChat(String? chatId) {
+    if (chatId == null || chatId.isEmpty) return;
+    if (_openChatController.isClosed) return;
+    _openChatController.add(chatId);
+  }
 
   // ── Initialization ─────────────────────────────────────────────────────────
 
@@ -58,20 +82,33 @@ class NotificationRepository {
     const initSettings = InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     );
-    await _localNotifications.initialize(initSettings);
+    await _localNotifications.initialize(
+      initSettings,
+      // Tapping a notification we raised ourselves while the app was open.
+      onDidReceiveNotificationResponse: (response) =>
+          _requestOpenChat(response.payload),
+    );
 
-    // Register background handler (must be top-level function)
-    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    // The background handler is registered from main() (guarded for web, where
+    // it is unsupported) — registering it a second time here would have thrown
+    // on the web build.
 
     // Foreground message handler
     FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
 
-    // Handle notification tap when app was in background
+    // Tap while the app was backgrounded.
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
       debugPrint(
           '[FCM] App opened from notification: ${message.notification?.title}');
-      // Navigation is handled by the router reading the message data.
+      _requestOpenChat(message.data['chatId'] as String?);
     });
+
+    // Tap that cold-started the app. This is delivered once, and only if the
+    // launch actually came from a notification.
+    final initialMessage = await _messaging.getInitialMessage();
+    if (initialMessage != null) {
+      _requestOpenChat(initialMessage.data['chatId'] as String?);
+    }
   }
 
   // ── FCM Token ──────────────────────────────────────────────────────────────
@@ -81,18 +118,29 @@ class NotificationRepository {
     final token = await _messaging.getToken();
     if (token == null) return;
 
-    await _firestore
-        .collection(AppConstants.usersCollection)
-        .doc(userId)
-        .update({AppConstants.fieldFcmToken: token});
+    await _writeToken(userId, token);
 
-    // Listen for token refreshes
-    _messaging.onTokenRefresh.listen((newToken) {
-      _firestore
+    // Replace any previous subscription rather than stacking a new one on every
+    // sign-in — each call used to leak a listener that kept writing the token
+    // to a stale user document.
+    await _tokenRefreshSub?.cancel();
+    _tokenRefreshSub = _messaging.onTokenRefresh.listen(
+      (newToken) => _writeToken(userId, newToken),
+    );
+  }
+
+  Future<void> _writeToken(String userId, String token) async {
+    try {
+      // `set` with merge rather than `update`: on a first Google sign-in the
+      // user document may not exist yet, and `update` throws in that case,
+      // silently leaving the account with no push token at all.
+      await _firestore
           .collection(AppConstants.usersCollection)
           .doc(userId)
-          .update({AppConstants.fieldFcmToken: newToken});
-    });
+          .set({AppConstants.fieldFcmToken: token}, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('[FCM] Failed to persist token: $e');
+    }
   }
 
   // ── Foreground Notifications ───────────────────────────────────────────────
@@ -108,6 +156,7 @@ class NotificationRepository {
       notification.hashCode,
       notification.title,
       notification.body,
+      payload: message.data['chatId'] as String?,
       NotificationDetails(
         android: AndroidNotificationDetails(
           AppConstants.notificationChannelId,

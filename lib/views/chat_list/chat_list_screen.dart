@@ -36,7 +36,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
   Future<void> _check2FA() async {
     final user = ref.read(currentUserProvider).valueOrNull;
     final isVerified = ref.read(session2FaVerifiedProvider);
-    
+
     // If already verified or no user yet, skip
     if (isVerified || user == null) {
       if (mounted) setState(() => _isChecking2FA = false);
@@ -69,7 +69,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
     if (!isVerified && _2faSecret != null) {
       // Hijack the screen to show Verification
       return TwoFactorVerificationScreen(
-        secret: _2faSecret!, 
+        secret: _2faSecret!,
         onVerified: () {
           ref.read(session2FaVerifiedProvider.notifier).state = true;
         }
@@ -144,7 +144,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                 ],
               ),
             ),
-            
+
             // Search Bar Placeholder
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
@@ -153,9 +153,9 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                   hintText: 'Search chats...',
                   prefixIcon: Icon(Icons.search_rounded, color: Theme.of(context).hintColor),
                   filled: true,
-                  fillColor: Theme.of(context).brightness == Brightness.dark 
-                      ? AppTheme.borderDark.withOpacity(0.5)
-                      : AppTheme.borderLight.withOpacity(0.5),
+                  fillColor: Theme.of(context).brightness == Brightness.dark
+                      ? AppTheme.borderDark.withValues(alpha: 0.5)
+                      : AppTheme.borderLight.withValues(alpha: 0.5),
                   contentPadding: const EdgeInsets.symmetric(vertical: 0),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -168,7 +168,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                 ),
               ),
             ),
-            
+
             const SizedBox(height: 8),
 
             // Chats List Container
@@ -345,8 +345,8 @@ class _ChatTile extends StatelessWidget {
                         Text(
                           AppDateUtils.formatChatListTime(chat.lastMessageTime),
                           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                color: hasUnread 
-                                    ? AppTheme.primaryColor 
+                                color: hasUnread
+                                    ? AppTheme.primaryColor
                                     : Theme.of(context).textTheme.bodySmall?.color,
                                 fontWeight: hasUnread ? FontWeight.w600 : FontWeight.w500,
                               ),
@@ -369,8 +369,8 @@ class _ChatTile extends StatelessWidget {
                               : Text(
                                   chat.lastMessage,
                                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                        color: hasUnread 
-                                            ? Theme.of(context).textTheme.bodyLarge?.color 
+                                        color: hasUnread
+                                            ? Theme.of(context).textTheme.bodyLarge?.color
                                             : Theme.of(context).textTheme.bodySmall?.color,
                                         fontWeight: hasUnread ? FontWeight.w500 : FontWeight.w400,
                                       ),
@@ -402,6 +402,7 @@ class _ChatTile extends StatelessWidget {
                 ),
               ),
             ],
+          ),
           ),
         ),
       ),
@@ -439,7 +440,7 @@ class _NewChatFab extends StatelessWidget {
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(color: AppTheme.primaryColor.withOpacity(0.1), shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: AppTheme.primaryColor.withValues(alpha: 0.1), shape: BoxShape.circle),
                     child: const Icon(Icons.person_add_rounded, color: AppTheme.primaryColor),
                   ),
                   title: const Text('New Chat', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -451,7 +452,7 @@ class _NewChatFab extends StatelessWidget {
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(color: AppTheme.secondaryColor.withOpacity(0.1), shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: AppTheme.secondaryColor.withValues(alpha: 0.1), shape: BoxShape.circle),
                     child: const Icon(Icons.group_add_rounded, color: AppTheme.secondaryColor),
                   ),
                   title: const Text('New Group', style: TextStyle(fontWeight: FontWeight.w600)),

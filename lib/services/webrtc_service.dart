@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
-import 'package:flutter/foundation.dart';
 
 final webRtcServiceProvider = Provider<WebRtcService>((ref) {
   return WebRtcService();

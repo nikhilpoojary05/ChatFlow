@@ -48,7 +48,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
 
     try {
       final participants = [currentUser.id, ..._selectedUserIds];
-      
+
       await ref.read(chatNotifierProvider.notifier).createGroupChat(
         groupName: groupName,
         participants: participants,
@@ -82,7 +82,6 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
   @override
   Widget build(BuildContext context) {
     final chatsAsync = ref.watch(chatListStreamProvider);
-    final currentUser = ref.watch(currentUserProvider).valueOrNull;
 
     return Scaffold(
       appBar: AppBar(
@@ -130,7 +129,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                     decoration: InputDecoration(
                       hintText: 'Group Name',
                       border: UnderlineInputBorder(
-                        borderSide: BorderSide(color: AppTheme.primaryColor.withOpacity(0.5)),
+                        borderSide: BorderSide(color: AppTheme.primaryColor.withValues(alpha: 0.5)),
                       ),
                       enabledBorder: UnderlineInputBorder(
                         borderSide: BorderSide(color: AppTheme.borderLight),
@@ -145,13 +144,13 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            color: Theme.of(context).colorScheme.surfaceVariant.withOpacity(0.3),
+            color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
             child: Text(
               'SELECT MEMBERS (${_selectedUserIds.length})',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
-                color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
+                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
                 letterSpacing: 1,
               ),
             ),
@@ -168,9 +167,9 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                     contacts[chat.otherUserId] = chat;
                   }
                 }
-                
+
                 final otherUsers = contacts.values.toList();
-                
+
                 if (otherUsers.isEmpty) {
                   return const Center(child: Text('No contacts found. Start chatting first!'));
                 }
@@ -180,7 +179,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                   itemBuilder: (context, index) {
                     final user = otherUsers[index];
                     final isSelected = _selectedUserIds.contains(user.otherUserId);
-                    
+
                     return ListTile(
                       leading: UserAvatar(
                         photoUrl: user.otherUserPhotoUrl,

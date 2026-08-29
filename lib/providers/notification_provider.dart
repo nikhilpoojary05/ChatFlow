@@ -5,7 +5,19 @@ import 'package:real_time_chat/repositories/notification_repository.dart';
 
 final notificationRepositoryProvider =
     Provider<NotificationRepository>((ref) {
-  return NotificationRepository();
+  final repository = NotificationRepository();
+  ref.onDispose(repository.dispose);
+  return repository;
+});
+
+// ── Notification taps ──────────────────────────────────────────────────────
+
+/// Emits the chat ID whenever the user taps a notification.
+///
+/// The Cloud Function has always sent `chatId` in the message data, but nothing
+/// consumed it — tapping a notification just dropped you on the chat list.
+final notificationOpenChatProvider = StreamProvider<String>((ref) {
+  return ref.watch(notificationRepositoryProvider).onOpenChat;
 });
 
 // ── Initializer ────────────────────────────────────────────────────────────

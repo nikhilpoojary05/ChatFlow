@@ -22,6 +22,7 @@ class AppConstants {
   static const String fieldLastMessage = 'lastMessage';
   static const String fieldLastMessageTime = 'lastMessageTime';
   static const String fieldLastMessageSenderId = 'lastMessageSenderId';
+  static const String fieldUnreadCounts = 'unreadCounts';
 
   // Firebase Storage
   static const String storageChatMedia = 'chat_media';

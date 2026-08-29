@@ -28,9 +28,24 @@ class UserModel {
 
   /// FCM device token — stored to enable push notifications.
   final String? fcmToken;
-  
+
   /// List of user IDs that this user has blocked.
   final List<String> blockedUsers;
+
+  /// How long a presence heartbeat stays trustworthy.
+  ///
+  /// Comfortably longer than [LifecycleService.heartbeatInterval] so a single
+  /// missed beat (a slow network, a busy frame) doesn't blink someone offline.
+  static const presenceTimeout = Duration(minutes: 2);
+
+  /// Whether this user should be *displayed* as online.
+  ///
+  /// [isOnline] alone isn't enough: a process killed by the OS, a closed
+  /// browser tab or a dropped connection never gets to write `false`, so the
+  /// raw flag can stay `true` forever. Requiring a recent heartbeat bounds how
+  /// long a ghost can linger to [presenceTimeout].
+  bool get isPresent =>
+      isOnline && DateTime.now().difference(lastSeen) < presenceTimeout;
 
   // ── Factory constructors ───────────────────────────────────────────────────
 

@@ -26,6 +26,11 @@ class ChatRepository {
   final FirebaseFirestore _firestore;
   final _uuid = const Uuid();
 
+  /// Shared across every operation so its key caches actually pay off — a new
+  /// instance per message meant re-fetching keys for every single message.
+  late final EncryptionService _encryption =
+      EncryptionService(firestore: _firestore);
+
   // ── Chat ID ────────────────────────────────────────────────────────────────
 
   /// Builds a deterministic chat document ID from two user IDs.
@@ -36,41 +41,68 @@ class ChatRepository {
 
   // ── Messages stream ────────────────────────────────────────────────────────
 
-  /// Returns a real-time stream of messages in a chat, ordered by timestamp.
-  Stream<List<MessageModel>> getMessagesStream(String chatId, String currentUserId) {
+  /// Returns a real-time stream of the most recent [limit] messages in a chat,
+  /// oldest-first so the list renders in reading order.
+  ///
+  /// The window is anchored to the *newest* messages. Ordering ascending and
+  /// then applying `limit` — as this did previously — pins the query to the
+  /// **oldest** N messages, so once a conversation grew past one page it
+  /// appeared frozen: new messages were written to Firestore but never showed
+  /// up on screen.
+  Stream<List<MessageModel>> getMessagesStream(
+    String chatId,
+    String currentUserId, {
+    int limit = AppConstants.messagePageSize,
+  }) {
     return _firestore
         .collection(AppConstants.chatsCollection)
         .doc(chatId)
         .collection(AppConstants.messagesSubcollection)
-        .orderBy(AppConstants.fieldTimestamp, descending: false)
-        .limit(AppConstants.messagePageSize)
+        .orderBy(AppConstants.fieldTimestamp, descending: true)
+        .limit(limit)
         .snapshots()
         .asyncMap((snap) async {
-          final encryption = EncryptionService(firestore: _firestore);
-          final messages = <MessageModel>[];
-          
-          for (final doc in snap.docs) {
-            final model = MessageModel.fromJson(doc.data());
-            
-            if (model.isEncrypted && model.text != null && model.nonce != null && model.mac != null) {
-              final senderId = model.senderId;
-              final otherId = (senderId == currentUserId) ? model.receiverId : senderId;
-              
-              final decryptedText = await encryption.decryptMessage(
-                ciphertextBase64: model.text!,
-                nonceBase64: model.nonce!,
-                macBase64: model.mac!,
-                currentUserId: currentUserId,
-                senderId: otherId,
-              );
-              
-              messages.add(model.copyWith(text: decryptedText ?? 'Failed to decrypt message'));
-            } else {
-              messages.add(model);
-            }
-          }
-          return messages;
-        });
+      final messages = <MessageModel>[];
+
+      // `snap.docs` is newest-first because of the descending order above;
+      // reverse it so the UI gets chronological order.
+      for (final doc in snap.docs.reversed) {
+        messages.add(await _decrypt(doc.data(), currentUserId));
+      }
+      return messages;
+    });
+  }
+
+  /// Rehydrates a Firestore message map, decrypting the body when needed.
+  Future<MessageModel> _decrypt(
+    Map<String, dynamic> data,
+    String currentUserId,
+  ) async {
+    final model = MessageModel.fromJson(data);
+
+    final needsDecryption = model.isEncrypted &&
+        !model.deletedForEveryone &&
+        model.text != null &&
+        model.nonce != null &&
+        model.mac != null;
+    if (!needsDecryption) return model;
+
+    // The shared secret is symmetric, so both sides derive it from the *other*
+    // party's public key.
+    final peerId =
+        model.senderId == currentUserId ? model.receiverId : model.senderId;
+
+    final decryptedText = await _encryption.decryptMessage(
+      ciphertextBase64: model.text!,
+      nonceBase64: model.nonce!,
+      macBase64: model.mac!,
+      currentUserId: currentUserId,
+      senderId: peerId,
+    );
+
+    return model.copyWith(
+      text: decryptedText ?? 'Unable to decrypt this message',
+    );
   }
 
   // ── Send message ───────────────────────────────────────────────────────────
@@ -87,6 +119,7 @@ class ChatRepository {
     String? replyToMessageText,
     bool isForwarded = false,
     bool isGroup = false,
+    List<String>? participants,
     String? senderName,
     String? senderPhotoUrl,
   }) async {
@@ -100,13 +133,12 @@ class ChatRepository {
 
     // Encrypt text payload for 1-on-1 chats only
     if (text != null && text.isNotEmpty && !isGroup) {
-      final encryption = EncryptionService(firestore: _firestore);
-      final encryptedData = await encryption.encryptMessage(
+      final encryptedData = await _encryption.encryptMessage(
         plaintext: text,
         currentUserId: senderId,
         recipientId: receiverId,
       );
-      
+
       if (encryptedData != null) {
         finalPayload = encryptedData['ciphertext'];
         nonce = encryptedData['nonce'];
@@ -147,19 +179,65 @@ class ChatRepository {
     final chatRef = _firestore
         .collection(AppConstants.chatsCollection)
         .doc(chatId);
+    // Everyone in the conversation except the sender gets a +1 on their badge.
+    // Denormalising the count here means the chat list reads it straight out of
+    // the snapshot it is already receiving — no extra queries, and it updates
+    // the instant the message lands.
+    final recipients = isGroup
+        ? (participants ?? const <String>[]).where((id) => id != senderId)
+        : [receiverId];
+
+    // Sorted, so the field is byte-identical no matter who sends. Writing
+    // [senderId, receiverId] raw meant the array flipped order depending on the
+    // sender, which churns the document on every message — and trips the
+    // security rule that pins `participants` against reassignment.
+    final directParticipants = [senderId, receiverId]..sort();
+
     batch.set(
       chatRef,
       {
-        if (!isGroup) AppConstants.fieldParticipants: [senderId, receiverId],
-        AppConstants.fieldLastMessage:
-            messageType == MessageType.text ? (isEncrypted ? '🔒 Encrypted message' : (text ?? '')) : '📷 Photo',
+        if (!isGroup) AppConstants.fieldParticipants: directParticipants,
+        AppConstants.fieldLastMessage: _previewFor(
+          messageType: messageType,
+          text: text,
+          isEncrypted: isEncrypted,
+        ),
         AppConstants.fieldLastMessageTime: Timestamp.fromDate(now),
         AppConstants.fieldLastMessageSenderId: senderId,
+        if (recipients.isNotEmpty)
+          AppConstants.fieldUnreadCounts: {
+            for (final id in recipients) id: FieldValue.increment(1),
+          },
       },
       SetOptions(merge: true),
     );
 
     await batch.commit();
+  }
+
+  /// Builds the chat-list preview line for a message.
+  ///
+  /// Every non-text message used to be labelled "Photo", so videos and voice
+  /// notes were mislabelled in the chat list.
+  static String _previewFor({
+    required MessageType messageType,
+    required String? text,
+    required bool isEncrypted,
+  }) {
+    switch (messageType) {
+      case MessageType.image:
+        return '📷 Photo';
+      case MessageType.video:
+        return '🎥 Video';
+      case MessageType.audio:
+        return '🎤 Voice message';
+      case MessageType.text:
+        // The preview lives on the parent chat doc, which is not encrypted, so
+        // an E2EE body can only be represented by a placeholder here.
+        if (isEncrypted) return '🔒 Message';
+        final trimmed = (text ?? '').trim();
+        return trimmed.length > 120 ? '${trimmed.substring(0, 117)}…' : trimmed;
+    }
   }
 
   // ── Reactions & Deletions ──────────────────────────────────────────────────
@@ -212,11 +290,17 @@ class ChatRepository {
         .doc(chatId)
         .collection(AppConstants.messagesSubcollection)
         .doc(messageId);
-    
+
     await ref.update({
       'deletedForEveryone': true,
       'text': 'This message was deleted.',
       'mediaUrl': null, // Clear media if any
+      // The tombstone text is plaintext. Leaving the encryption metadata in
+      // place made the reader try (and fail) to decrypt it, so a deleted
+      // message rendered as a decryption error instead of the tombstone.
+      'isEncrypted': false,
+      'nonce': null,
+      'mac': null,
     });
   }
 
@@ -228,7 +312,7 @@ class ChatRepository {
     required bool isTyping,
   }) async {
     final ref = _firestore.collection(AppConstants.chatsCollection).doc(chatId);
-    
+
     if (isTyping) {
       await ref.set({
         'typingUsers': {userId: true}
@@ -248,6 +332,7 @@ class ChatRepository {
   Future<void> markMessagesAsRead({
     required String chatId,
     required String currentUserId,
+    bool isGroup = false,
   }) async {
     final unreadQuery = await _firestore
         .collection(AppConstants.chatsCollection)
@@ -257,13 +342,39 @@ class ChatRepository {
         .where('status', whereIn: ['sent', 'delivered'])
         .get();
 
+    // Clear the badge.
+    //
+    // Group messages carry the chat id in `receiverId` rather than a user id,
+    // so the query above never matches for them — a group therefore has to be
+    // reset unconditionally or its count would climb forever.
+    //
+    // For 1-on-1 chats the reset is skipped when nothing was unread. That is
+    // not just an optimisation: opening a brand-new conversation happens before
+    // its chat document exists, and a merge-set would try to *create* that
+    // document without a `participants` array, which the security rules
+    // correctly reject.
+    if (isGroup || unreadQuery.docs.isNotEmpty) {
+      await _firestore.collection(AppConstants.chatsCollection).doc(chatId).set(
+        {
+          AppConstants.fieldUnreadCounts: {currentUserId: 0},
+        },
+        SetOptions(merge: true),
+      );
+    }
+
     if (unreadQuery.docs.isEmpty) return;
 
-    final batch = _firestore.batch();
-    for (final doc in unreadQuery.docs) {
-      batch.update(doc.reference, {'status': MessageStatus.read.name});
+    // Firestore caps a write batch at 500 operations, so chunk rather than
+    // throwing on a long-unread conversation.
+    const batchLimit = 500;
+    for (var i = 0; i < unreadQuery.docs.length; i += batchLimit) {
+      final chunk = unreadQuery.docs.skip(i).take(batchLimit);
+      final batch = _firestore.batch();
+      for (final doc in chunk) {
+        batch.update(doc.reference, {'status': MessageStatus.read.name});
+      }
+      await batch.commit();
     }
-    await batch.commit();
   }
 
   // ── Chat list stream ───────────────────────────────────────────────────────
@@ -286,9 +397,9 @@ class ChatRepository {
         final data = doc.data();
         final participants =
             List<String>.from(data[AppConstants.fieldParticipants] as List);
-        
+
         final isGroup = data['isGroup'] as bool? ?? false;
-        
+
         if (isGroup) {
           chats.add(CachedChatModel(
             chatId: doc.id,
@@ -298,6 +409,7 @@ class ChatRepository {
             lastMessage: data[AppConstants.fieldLastMessage] as String? ?? '',
             lastMessageTime: (data[AppConstants.fieldLastMessageTime] as Timestamp?)?.toDate() ?? DateTime.now(),
             isOtherUserOnline: false,
+            unreadCount: _unreadFor(data, currentUserId),
             isGroup: true,
             groupName: data['groupName'] as String?,
             groupPhotoUrl: data['groupPhotoUrl'] as String?,
@@ -321,7 +433,8 @@ class ChatRepository {
             lastMessageTime:
                 (data[AppConstants.fieldLastMessageTime] as Timestamp?)?.toDate() ??
                     DateTime.now(),
-            isOtherUserOnline: otherUser.isOnline,
+            isOtherUserOnline: otherUser.isPresent,
+            unreadCount: _unreadFor(data, currentUserId),
             participants: participants,
             typingUsers: _parseTypingMap(data['typingUsers']),
           ));
@@ -349,9 +462,18 @@ class ChatRepository {
       AppConstants.fieldLastMessage: 'Group created',
       AppConstants.fieldLastMessageTime: Timestamp.fromDate(now),
       AppConstants.fieldLastMessageSenderId: 'system',
+      AppConstants.fieldUnreadCounts: {for (final id in participants) id: 0},
     });
 
     return chatId;
+  }
+
+  /// Reads this user's unread badge count off a chat document.
+  static int _unreadFor(Map<String, dynamic> data, String userId) {
+    final counts = data[AppConstants.fieldUnreadCounts];
+    if (counts is! Map) return 0;
+    final value = counts[userId];
+    return value is num ? value.toInt().clamp(0, 999) : 0;
   }
 
   static Map<String, bool>? _parseTypingMap(dynamic data) {

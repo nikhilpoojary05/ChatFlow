@@ -16,6 +16,7 @@ import 'package:real_time_chat/views/call/incoming_call_overlay.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:real_time_chat/providers/theme_provider.dart';
 import 'package:real_time_chat/providers/notification_provider.dart';
+import 'package:real_time_chat/providers/auth_provider.dart';
 
 /// Whether Firebase was successfully initialised.
 /// When false the app runs in UI-preview mode (no backend).
@@ -71,6 +72,8 @@ class ChatFlowApp extends ConsumerWidget {
     // This will prompt for permissions on iOS/Android.
     if (kFirebaseReady) {
       ref.watch(notificationInitProvider);
+      // Keeps online/lastSeen current for the signed-in user.
+      ref.watch(presenceProvider);
     }
     final themeMode = ref.watch(themeProvider);
 
@@ -87,6 +90,15 @@ class ChatFlowApp extends ConsumerWidget {
     }
 
     final router = ref.watch(routerProvider);
+
+    // Tapping a notification opens the conversation it came from. The route
+    // takes the chat id straight from the path, so no `extra` is needed here.
+    ref.listen<AsyncValue<String>>(notificationOpenChatProvider, (_, next) {
+      final chatId = next.valueOrNull;
+      if (chatId == null || chatId.isEmpty) return;
+      router.push('/chat/$chatId');
+    });
+
     return MaterialApp.router(
       title: 'ChatFlow',
       debugShowCheckedModeBanner: false,
@@ -99,178 +111,6 @@ class ChatFlowApp extends ConsumerWidget {
           child: child ?? const SizedBox.shrink(),
         );
       },
-    );
-  }
-}
-
-// ── Firebase Setup Screen (shown when google-services.json is missing) ──────
-
-class _FirebaseSetupScreen extends StatelessWidget {
-  const _FirebaseSetupScreen();
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.surfaceLight,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // App icon
-              Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
-                  gradient: AppTheme.primaryGradient,
-                  borderRadius: BorderRadius.circular(28),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.primaryColor.withOpacity(0.5),
-                      blurRadius: 32,
-                      spreadRadius: 4,
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.chat_rounded,
-                  color: Colors.white,
-                  size: 52,
-                ),
-              ),
-              const SizedBox(height: 32),
-              Text(
-                'ChatFlow',
-                style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1,
-                    ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Almost ready!',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      color: AppTheme.secondaryColor,
-                    ),
-              ),
-              const SizedBox(height: 32),
-
-              // Steps card
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: AppTheme.borderLight,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: AppTheme.primaryColor.withOpacity(0.3),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '🔧 Firebase Setup Required',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: AppTheme.secondaryColor,
-                          ),
-                    ),
-                    const SizedBox(height: 16),
-                    _Step(
-                      number: '1',
-                      text: 'Go to console.firebase.google.com',
-                    ),
-                    _Step(
-                      number: '2',
-                      text: 'Create a project → Add Android app\n'
-                          'Package: com.example.real_time_chat',
-                    ),
-                    _Step(
-                      number: '3',
-                      text: 'Download google-services.json\n'
-                          '→ place in android/app/',
-                    ),
-                    _Step(
-                      number: '4',
-                      text: 'Enable Auth (Google), Firestore,\n'
-                          'Storage & Cloud Messaging',
-                    ),
-                    _Step(
-                      number: '5',
-                      text: 'Fill in lib/firebase_options.dart\n'
-                          'with your project values',
-                    ),
-                    _Step(
-                      number: '6',
-                      text: 'Run: flutter run',
-                      isLast: true,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'The app UI and all features are fully built.\nJust connect Firebase to go live! 🚀',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppTheme.onSurfaceMutedLight,
-                      height: 1.6,
-                    ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Step extends StatelessWidget {
-  const _Step({
-    required this.number,
-    required this.text,
-    this.isLast = false,
-  });
-
-  final String number;
-  final String text;
-  final bool isLast;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: isLast ? 0 : 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: const BoxDecoration(
-              gradient: AppTheme.primaryGradient,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              number,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    height: 1.5,
-                  ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -20,7 +20,7 @@ class IncomingCallOverlay extends ConsumerWidget {
         if (callState.isIncoming && callState.currentCall != null && !callState.isConnected)
           Positioned.fill(
             child: Material(
-              color: Colors.black.withOpacity(0.9),
+              color: Colors.black.withValues(alpha: 0.9),
               child: SafeArea(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -31,7 +31,7 @@ class IncomingCallOverlay extends ConsumerWidget {
                       width: 120,
                       height: 120,
                       decoration: BoxDecoration(
-                        color: AppTheme.primaryColor.withOpacity(0.2),
+                        color: AppTheme.primaryColor.withValues(alpha: 0.2),
                         shape: BoxShape.circle,
                         border: Border.all(color: AppTheme.primaryColor, width: 2),
                       ),
@@ -120,7 +120,7 @@ class _CallButton extends StatelessWidget {
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: color.withOpacity(0.4),
+                  color: color.withValues(alpha: 0.4),
                   blurRadius: 16,
                   spreadRadius: 4,
                 ),

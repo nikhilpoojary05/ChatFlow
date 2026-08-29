@@ -40,10 +40,10 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // Not signed in -> redirect to login
       if (!isLoggedIn && !isLoggingIn && !isRegistering) return '/login';
-      
+
       // Already signed in and trying to auth -> redirect to chats
       if (isLoggedIn && (isLoggingIn || isRegistering || loc == '/')) return '/chats';
-      
+
       if (loc == '/') return '/chats';
 
       return null;
@@ -85,10 +85,21 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/chat/:chatId',
         name: 'chat',
         pageBuilder: (context, state) {
-          final chat = state.extra as CachedChatModel;
+          // `extra` is only populated when navigating from inside the app. A
+          // notification tap, a shared link, or a browser refresh (hosting
+          // rewrites every path to index.html) all arrive without it — and the
+          // old unchecked `as CachedChatModel` cast threw, taking the whole
+          // app down. The screen resolves the chat from its id instead, and
+          // treats `extra` purely as a head start.
+          final chat = state.extra is CachedChatModel
+              ? state.extra! as CachedChatModel
+              : null;
           return MaterialPage(
             key: state.pageKey,
-            child: ChatDetailScreen(chat: chat),
+            child: ChatDetailScreen(
+              chatId: state.pathParameters['chatId']!,
+              initialChat: chat,
+            ),
           );
         },
       ),

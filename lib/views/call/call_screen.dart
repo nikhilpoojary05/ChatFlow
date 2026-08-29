@@ -60,7 +60,7 @@ class CallScreen extends ConsumerWidget {
                             height: 120,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              border: Border.all(color: AppTheme.primaryColor.withOpacity(0.5), width: 2),
+                              border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.5), width: 2),
                             ),
                           )
                               .animate(onPlay: (c) => c.repeat())
@@ -70,7 +70,7 @@ class CallScreen extends ConsumerWidget {
                           width: 120,
                           height: 120,
                           decoration: BoxDecoration(
-                            color: AppTheme.primaryColor.withOpacity(0.2),
+                            color: AppTheme.primaryColor.withValues(alpha: 0.2),
                             shape: BoxShape.circle,
                             border: Border.all(color: AppTheme.primaryColor, width: 2),
                           ),

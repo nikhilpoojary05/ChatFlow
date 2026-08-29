@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -19,6 +21,7 @@ class ChatInputBar extends ConsumerStatefulWidget {
     required this.senderId,
     required this.receiverId,
     this.isGroup = false,
+    this.participants,
     this.senderName,
     this.senderPhotoUrl,
     this.replyingToMessage,
@@ -29,6 +32,9 @@ class ChatInputBar extends ConsumerStatefulWidget {
   final String senderId;
   final String receiverId;
   final bool isGroup;
+
+  /// Group members, so unread badges can be incremented for each of them.
+  final List<String>? participants;
   final String? senderName;
   final String? senderPhotoUrl;
   final String? replyingToMessage;
@@ -42,50 +48,102 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
   bool _hasText = false;
+  bool _isSending = false;
+  Timer? _typingTimeout;
+
+  /// How long a composed-but-unsent draft keeps showing "typing…" to the other
+  /// side before it lapses.
+  static const _typingLinger = Duration(seconds: 6);
 
   @override
   void initState() {
     super.initState();
-    _controller.addListener(() {
-      final hasText = _controller.text.trim().isNotEmpty;
-      if (hasText != _hasText) {
-        setState(() => _hasText = hasText);
-        ref.read(chatNotifierProvider.notifier).updateTypingStatus(
-              chatId: widget.chatId,
-              userId: widget.senderId,
-              isTyping: hasText,
-            );
-      }
-    });
+    _controller.addListener(_onTextChanged);
   }
 
   @override
   void dispose() {
+    _typingTimeout?.cancel();
+    // Leaving the screen mid-draft used to leave the other person staring at a
+    // permanent "typing…" indicator, because nothing ever cleared the flag.
+    if (_hasText) _setTyping(false);
+    _controller.removeListener(_onTextChanged);
     _controller.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _onTextChanged() {
+    final hasText = _controller.text.trim().isNotEmpty;
+    if (hasText == _hasText) return;
+
+    setState(() => _hasText = hasText);
+    _setTyping(hasText);
+
+    _typingTimeout?.cancel();
+    if (hasText) {
+      // Auto-expire so an abandoned draft doesn't broadcast forever.
+      _typingTimeout = Timer(_typingLinger, () {
+        if (mounted) _setTyping(false);
+      });
+    }
+  }
+
+  void _setTyping(bool isTyping) {
+    // Fire-and-forget: a failed presence write must never surface to the user
+    // or block typing.
+    ref
+        .read(chatNotifierProvider.notifier)
+        .updateTypingStatus(
+          chatId: widget.chatId,
+          userId: widget.senderId,
+          isTyping: isTyping,
+        )
+        .catchError((_) {});
   }
 
   // ── Send text ────────────────────────────────────────────────────────────
 
   Future<void> _sendText() async {
     final text = _controller.text.trim();
-    if (text.isEmpty) return;
-    _controller.clear();
+    if (text.isEmpty || _isSending) return;
 
-    await ref.read(chatNotifierProvider.notifier).sendTextMessage(
-          chatId: widget.chatId,
-          senderId: widget.senderId,
-          receiverId: widget.receiverId,
-          text: text,
-          replyToMessageText: widget.replyingToMessage,
-          isGroup: widget.isGroup,
-          senderName: widget.senderName,
-          senderPhotoUrl: widget.senderPhotoUrl,
-        );
-        
-    if (widget.onCancelReply != null) {
-      widget.onCancelReply!();
+    final replyTo = widget.replyingToMessage;
+    _controller.clear();
+    _typingTimeout?.cancel();
+    setState(() => _isSending = true);
+
+    try {
+      await ref.read(chatNotifierProvider.notifier).sendTextMessage(
+            chatId: widget.chatId,
+            senderId: widget.senderId,
+            receiverId: widget.receiverId,
+            text: text,
+            replyToMessageText: replyTo,
+            isGroup: widget.isGroup,
+            participants: widget.participants,
+            senderName: widget.senderName,
+            senderPhotoUrl: widget.senderPhotoUrl,
+          );
+
+      widget.onCancelReply?.call();
+    } catch (e) {
+      // A failed send used to swallow the error *and* the message — the text
+      // had already been cleared, so the user's words simply vanished. Put the
+      // draft back and say what happened.
+      if (!mounted) return;
+      _controller.text = text;
+      _controller.selection =
+          TextSelection.collapsed(offset: _controller.text.length);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text("Message couldn't be sent. Tap send to retry."),
+          backgroundColor: AppTheme.errorColor,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSending = false);
     }
   }
 
@@ -105,6 +163,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
             receiverId: widget.receiverId,
             mediaUrl: url,
             isGroup: widget.isGroup,
+            participants: widget.participants,
             senderName: widget.senderName,
             senderPhotoUrl: widget.senderPhotoUrl,
           );
@@ -115,6 +174,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
             receiverId: widget.receiverId,
             mediaUrl: url,
             isGroup: widget.isGroup,
+            participants: widget.participants,
             senderName: widget.senderName,
             senderPhotoUrl: widget.senderPhotoUrl,
           );
@@ -124,7 +184,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   void _showAttachMenu() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppTheme.surfaceLight,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -190,6 +250,18 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   Widget build(BuildContext context) {
     final uploadProgress = ref.watch(uploadProgressProvider);
 
+    // The input bar previously hard-coded the light palette, so in dark mode it
+    // rendered as a white slab with light-grey hint text at the bottom of a
+    // black screen. Everything below reads from the active theme instead.
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final fieldColor =
+        isDark ? AppTheme.surfaceDark : AppTheme.surfaceLight;
+    final borderColor = isDark ? AppTheme.borderDark : AppTheme.borderLight;
+    final textColor = isDark ? AppTheme.onSurfaceDark : AppTheme.onSurfaceLight;
+    final mutedColor =
+        isDark ? AppTheme.onSurfaceMutedDark : AppTheme.onSurfaceMutedLight;
+
     // Listen for upload errors
     ref.listen<AsyncValue<String?>>(
       mediaUploadNotifierProvider,
@@ -212,7 +284,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
         if (uploadProgress != null)
           LinearProgressIndicator(
             value: uploadProgress,
-            backgroundColor: AppTheme.surfaceLight,
+            backgroundColor: theme.colorScheme.surface,
             valueColor:
                 const AlwaysStoppedAnimation<Color>(AppTheme.secondaryColor),
             minHeight: 3,
@@ -223,8 +295,8 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              color: AppTheme.surfaceLight,
-              border: Border(top: BorderSide(color: AppTheme.borderLight)),
+              color: fieldColor,
+              border: Border(top: BorderSide(color: borderColor)),
             ),
             child: Row(
               children: [
@@ -243,7 +315,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                       ),
                       Text(
                         widget.replyingToMessage!,
-                        style: const TextStyle(color: AppTheme.onSurfaceLight, fontSize: 13),
+                        style: TextStyle(color: textColor, fontSize: 13),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -251,7 +323,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 20, color: AppTheme.onSurfaceMutedLight),
+                  icon: Icon(Icons.close_rounded, size: 20, color: mutedColor),
                   onPressed: widget.onCancelReply,
                 ),
               ],
@@ -262,14 +334,13 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
         Container(
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
           decoration: BoxDecoration(
-            color: AppTheme.backgroundLight,
+            color: theme.scaffoldBackgroundColor,
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               // Attach button
               _IconActionButton(
-                id: 'attach_button',
                 icon: Icons.add_rounded,
                 onTap: _showAttachMenu,
                 tooltip: 'Attach',
@@ -281,9 +352,9 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
               Expanded(
                 child: Container(
                   decoration: BoxDecoration(
-                    color: AppTheme.surfaceLight,
+                    color: fieldColor,
                     borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: AppTheme.borderLight),
+                    border: Border.all(color: borderColor),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -295,16 +366,14 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                           maxLines: 5,
                           minLines: 1,
                           textInputAction: TextInputAction.newline,
-                          style: const TextStyle(
-                              color: AppTheme.onSurfaceLight, fontSize: 16),
-                          decoration: const InputDecoration(
+                          style: TextStyle(color: textColor, fontSize: 16),
+                          decoration: InputDecoration(
                             hintText: 'Type a message...',
-                            hintStyle:
-                                TextStyle(color: AppTheme.onSurfaceMutedLight),
+                            hintStyle: TextStyle(color: mutedColor),
                             border: InputBorder.none,
                             focusedBorder: InputBorder.none,
                             enabledBorder: InputBorder.none,
-                            contentPadding: EdgeInsets.symmetric(
+                            contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 16, vertical: 12),
                             fillColor: Colors.transparent,
                             filled: true,
@@ -327,10 +396,20 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                     ? _SendButton(
                         key: const ValueKey('send'),
                         onTap: _sendText,
+                        isBusy: _isSending,
                       )
                     : _MicButton(
                         key: const ValueKey('mic'),
-                        onTap: () {},
+                        onTap: () {
+                          // Voice notes aren't implemented yet; say so rather
+                          // than leaving a button that does nothing at all.
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Voice messages are coming soon.'),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        },
                       ),
               ),
             ],
@@ -345,14 +424,11 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
 
 class _IconActionButton extends StatelessWidget {
   const _IconActionButton({
-    super.key,
-    required this.id,
     required this.icon,
     required this.onTap,
     required this.tooltip,
   });
 
-  final String id;
   final IconData icon;
   final VoidCallback onTap;
   final String tooltip;
@@ -398,14 +474,21 @@ class _MicButton extends StatelessWidget {
 }
 
 class _SendButton extends StatelessWidget {
-  const _SendButton({super.key, required this.onTap});
+  const _SendButton({
+    super.key,
+    required this.onTap,
+    this.isBusy = false,
+  });
 
   final VoidCallback onTap;
+
+  /// Blocks the double-tap that would otherwise send the same message twice.
+  final bool isBusy;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: isBusy ? null : onTap,
       child: Container(
         width: 48,
         height: 48,
@@ -413,7 +496,15 @@ class _SendButton extends StatelessWidget {
           gradient: AppTheme.primaryGradient,
           shape: BoxShape.circle,
         ),
-        child: const Icon(Icons.send_rounded, color: Colors.white, size: 22),
+        child: isBusy
+            ? const Padding(
+                padding: EdgeInsets.all(14),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              )
+            : const Icon(Icons.send_rounded, color: Colors.white, size: 22),
       ),
     );
   }
@@ -443,17 +534,17 @@ class _AttachOption extends StatelessWidget {
             width: 64,
             height: 64,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.15),
+              color: color.withValues(alpha: 0.15),
               shape: BoxShape.circle,
-              border: Border.all(color: color.withOpacity(0.4)),
+              border: Border.all(color: color.withValues(alpha: 0.4)),
             ),
             child: Icon(icon, color: color, size: 30),
           ),
           const SizedBox(height: 10),
           Text(
             label,
-            style: const TextStyle(
-                color: AppTheme.onSurfaceLight,
+            style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 13,
                 fontWeight: FontWeight.w500),
           ),

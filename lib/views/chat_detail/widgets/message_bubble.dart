@@ -18,6 +18,8 @@ class MessageBubble extends StatelessWidget {
     this.showTimestamp = true,
     this.onReply,
     this.onForward,
+    this.onReact,
+    this.onDeleteForEveryone,
   });
 
   final MessageModel message;
@@ -57,7 +59,7 @@ class MessageBubble extends StatelessWidget {
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.04),
+                  color: Colors.black.withValues(alpha: 0.04),
                   blurRadius: 4,
                   offset: const Offset(0, 1),
                 ),
@@ -109,7 +111,7 @@ class MessageBubble extends StatelessWidget {
 
   void _showActionMenu(BuildContext context) {
     if (message.deletedForEveryone) return;
-    
+
     final reactionsList = ['❤️', '😂', '👍', '😮', '😢', '🔥'];
 
     showModalBottomSheet<void>(
@@ -139,7 +141,7 @@ class MessageBubble extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surfaceVariant,
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
                         shape: BoxShape.circle,
                       ),
                       child: Text(emoji, style: const TextStyle(fontSize: 24)),
@@ -263,7 +265,7 @@ class _TextContent extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 6),
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: isOwn ? Colors.white.withOpacity(0.2) : AppTheme.borderLight,
+                color: isOwn ? Colors.white.withValues(alpha: 0.2) : AppTheme.borderLight,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
@@ -308,9 +310,9 @@ class _TextContent extends StatelessWidget {
                   return Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: isOwn ? Colors.white.withOpacity(0.2) : AppTheme.primaryColor.withOpacity(0.1),
+                      color: isOwn ? Colors.white.withValues(alpha: 0.2) : AppTheme.primaryColor.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: isOwn ? Colors.white24 : AppTheme.primaryColor.withOpacity(0.3)),
+                      border: Border.all(color: isOwn ? Colors.white24 : AppTheme.primaryColor.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -441,7 +443,7 @@ class _MessageMeta extends StatelessWidget {
             color: lightText
                 ? Colors.white
                 : (isOwn
-                    ? Colors.white.withOpacity(0.9)
+                    ? Colors.white.withValues(alpha: 0.9)
                     : AppTheme.onSurfaceMutedLight),
           ),
         ),
@@ -502,7 +504,7 @@ class DateSeparator extends StatelessWidget {
             border: Border.all(color: AppTheme.borderLight),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.02),
+                color: Colors.black.withValues(alpha: 0.02),
                 blurRadius: 2,
                 offset: const Offset(0, 1),
               ),

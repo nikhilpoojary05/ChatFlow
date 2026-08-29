@@ -53,19 +53,29 @@ class AuthRepository {
     final firebaseUser = userCredential.user;
     if (firebaseUser == null) return null;
 
-    // Auto-generate a username if one doesn't exist.
-    // In a production app, you might want to redirect them to a "Choose Username" screen.
-    final generatedUsername = 'user_${firebaseUser.uid.substring(0, 6).toLowerCase()}';
+    // Returning users keep whatever they've since customised. Rebuilding the
+    // full profile on every sign-in silently reset the user's chosen username,
+    // display name and "about" text back to Google's values each time they
+    // logged in.
+    final existing = await getUser(firebaseUser.uid);
 
     final userModel = UserModel(
       id: firebaseUser.uid,
-      displayName: firebaseUser.displayName ?? 'User',
-      photoUrl: firebaseUser.photoURL ?? '',
+      displayName: existing?.displayName.isNotEmpty == true
+          ? existing!.displayName
+          : (firebaseUser.displayName ?? 'User'),
+      photoUrl: existing?.photoUrl.isNotEmpty == true
+          ? existing!.photoUrl
+          : (firebaseUser.photoURL ?? ''),
       isOnline: true,
       lastSeen: DateTime.now(),
-      email: firebaseUser.email ?? '',
-      username: generatedUsername,
-      about: 'Available',
+      email: firebaseUser.email ?? existing?.email ?? '',
+      // Auto-generate a username only on first sign-in. In a production app
+      // you'd route new users to a "Choose username" screen instead.
+      username: existing?.username ??
+          'user_${firebaseUser.uid.substring(0, 6).toLowerCase()}',
+      about: existing?.about ?? 'Available',
+      blockedUsers: existing?.blockedUsers ?? const [],
     );
 
     // Upsert user document — merge so we don't overwrite the FCM token.
@@ -132,14 +142,28 @@ class AuthRepository {
         );
         transaction.set(userRef, userModel.toJson());
       });
-      
+
       // 4. Generate E2EE keys
       await EncryptionService(firestore: _firestore).generateAndStoreKeys(firebaseUser.uid);
-      
+
     } catch (e) {
-      // Rollback Auth if someone stole the username in the last 2 seconds
-      await firebaseUser.delete();
-      throw Exception('Username already taken');
+      // The reservation failed, so the half-created auth account has to go —
+      // otherwise the user is left signed in with no profile document and can
+      // never retry the username.
+      //
+      // Previously *every* failure here (a dropped connection, a rules denial)
+      // was reported as "Username already taken", which sent people chasing a
+      // problem that didn't exist. Only claim that when it's actually true.
+      try {
+        await firebaseUser.delete();
+      } catch (_) {
+        // Best-effort cleanup; the original failure is the one worth surfacing.
+      }
+      if (e.toString().contains('race condition') ||
+          e.toString().contains('already taken')) {
+        throw Exception('Username already taken');
+      }
+      throw Exception('Could not complete sign-up. Please try again.');
     }
 
     return await getUser(firebaseUser.uid);
@@ -159,14 +183,14 @@ class AuthRepository {
     );
 
     if (userCredential.user == null) return null;
-    
+
     // Check if E2EE keys exist on this device; if not, generate them.
     final uid = userCredential.user!.uid;
     final encryptionService = EncryptionService(firestore: _firestore);
     if (!await encryptionService.hasKeys(uid)) {
       await encryptionService.generateAndStoreKeys(uid);
     }
-    
+
     return await getUser(uid);
   }
 
@@ -178,12 +202,29 @@ class AuthRepository {
   Future<void> signOut() async {
     final uid = _auth.currentUser?.uid;
     if (uid != null) {
-      await _firestore
-          .collection(AppConstants.usersCollection)
-          .doc(uid)
-          .update({'isOnline': false, 'lastSeen': Timestamp.now()});
+      // Best-effort presence update. This used to be awaited unguarded, so a
+      // flaky connection (exactly when you'd want to sign out) threw and left
+      // the user stuck signed in.
+      try {
+        await _firestore
+            .collection(AppConstants.usersCollection)
+            .doc(uid)
+            .update({'isOnline': false, 'lastSeen': Timestamp.now()});
+      } catch (_) {
+        // Presence is not worth blocking sign-out over.
+      }
     }
-    await Future.wait([_auth.signOut(), _googleSignIn.signOut()]);
+
+    // Drop derived key material so the next account on this device can't reuse
+    // the previous user's cached secrets.
+    EncryptionService.clearCaches();
+
+    await _auth.signOut();
+    try {
+      await _googleSignIn.signOut();
+    } catch (_) {
+      // Nothing to do if the user never signed in via Google.
+    }
   }
 
   // ── User fetching ──────────────────────────────────────────────────────────
@@ -217,7 +258,7 @@ class AuthRepository {
         .where('username', isEqualTo: username.toLowerCase().trim())
         .limit(1)
         .get();
-    
+
     return snap.docs.isEmpty;
   }
 
@@ -228,19 +269,31 @@ class AuthRepository {
         .where('username', isEqualTo: username.toLowerCase().trim())
         .limit(1)
         .get();
-    
+
     if (snap.docs.isEmpty) return null;
     return UserModel.fromJson(snap.docs.first.data());
   }
 
-  /// Returns a stream of all users except the currently signed-in user.
-  Stream<List<UserModel>> getUsersStream(String currentUserId) {
+  /// Returns a stream of users except the currently signed-in user.
+  ///
+  /// Bounded on purpose: this previously subscribed to the *entire* `users`
+  /// collection, so every open directory screen re-read every user on every
+  /// profile change — unbounded reads and unbounded memory as the app grows.
+  /// Use [searchUserByUsername] to reach anyone outside this window.
+  Stream<List<UserModel>> getUsersStream(
+    String currentUserId, {
+    int limit = 100,
+  }) {
     return _firestore
         .collection(AppConstants.usersCollection)
+        .orderBy(AppConstants.fieldDisplayName)
+        // +1 so filtering ourselves out still leaves a full page.
+        .limit(limit + 1)
         .snapshots()
         .map((snap) => snap.docs
             .where((doc) => doc.id != currentUserId)
             .map((doc) => UserModel.fromJson(doc.data()))
+            .take(limit)
             .toList());
   }
 

@@ -123,7 +123,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                 onSubmitted: (_) => _performSearch(),
               ),
               const SizedBox(height: 32),
-              
+
               if (_isLoading)
                 const Center(child: CircularProgressIndicator())
               else if (_hasSearched && _searchedUser == null)
@@ -192,14 +192,14 @@ class _UserTile extends StatelessWidget {
             otherUserPhotoUrl: user.photoUrl,
             lastMessage: '',
             lastMessageTime: DateTime.now(),
-            isOtherUserOnline: user.isOnline,
+            isOtherUserOnline: user.isPresent,
           );
           context.push('/chat/$chatId', extra: chat);
         },
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           decoration: BoxDecoration(
-            border: Border.all(color: AppTheme.primaryColor.withOpacity(0.2)),
+            border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.2)),
             borderRadius: BorderRadius.circular(16),
           ),
           child: Row(
@@ -207,7 +207,7 @@ class _UserTile extends StatelessWidget {
               UserAvatar(
                 photoUrl: user.photoUrl,
                 displayName: user.displayName,
-                isOnline: user.isOnline,
+                isOnline: user.isPresent,
                 radius: 26,
               ),
               const SizedBox(width: 16),

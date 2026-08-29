@@ -92,6 +92,23 @@ flutter run
 
 ---
 
+## Deploying Backend Config
+
+Security rules and composite indexes are **not** deployed by `flutter build`.
+Ship them explicitly whenever they change:
+
+```bash
+firebase deploy --only firestore:rules,firestore:indexes,storage,functions
+```
+
+Add `--dry-run` to validate rules without publishing them.
+
+Firestore refuses any query that has no matching composite index, so
+`firestore.indexes.json` must be deployed alongside the rules — otherwise
+marking messages read and listening for incoming calls both fail at runtime.
+
+---
+
 ## Firestore Schema
 
 ```
@@ -100,28 +117,70 @@ users/{userId}
   displayName: string
   photoUrl: string
   isOnline: bool
-  lastSeen: timestamp
+  lastSeen: timestamp         heartbeat; presence older than 2 min reads as offline
+  email: string
+  username: string            (unique, lowercase)
+  about: string
   fcmToken: string
+  blockedUsers: [uid]
 
-chats/{chatId}               (chatId = sorted join of two UIDs)
-  participants: [uid1, uid2]
+  security/{doc}              2FA secrets — owner-only
+
+usernames/{username}          uniqueness index
+  uid: string
+
+public_keys/{userId}          X25519 public key for E2EE
+  publicKey: string           (base64)
+  updatedAt: timestamp
+
+chats/{chatId}                (1-on-1: sorted join of two UIDs; group: uuid)
+  participants: [uid, ...]
   lastMessage: string
   lastMessageTime: timestamp
   lastMessageSenderId: string
+  typingUsers: { uid: bool }
+  unreadCounts: { uid: int }   denormalised badge counts
+  isGroup: bool
+  groupName: string | null
+  groupPhotoUrl: string | null
 
   messages/{messageId}
     id: string
     senderId: string
-    receiverId: string
-    text: string | null
+    receiverId: string        (group chats: the chatId)
+    text: string | null       (ciphertext when isEncrypted)
     mediaUrl: string | null
-    messageType: 'text' | 'image' | 'audio'
+    messageType: 'text' | 'image' | 'video' | 'audio'
     timestamp: timestamp
     status: 'sent' | 'delivered' | 'read'
+    reactions: { emoji: [uid] }
+    isEncrypted: bool
+    nonce: string | null      (base64, AES-GCM IV)
+    mac: string | null        (base64)
+    deletedForEveryone: bool
+    isForwarded: bool
+
+calls/{callId}                WebRTC signalling
+  callerId, calleeId, status, offer, answer
+  {callerCandidates,calleeCandidates}/{doc}
 
 Firebase Storage:
-  chat_media/{chatId}/{timestamp}_{filename}
+  chat_media/{chatId}/{timestamp}_{filename}    participants only
+  avatars/{userId}.{ext}                        owner writes, all read
 ```
+
+### End-to-end encryption
+
+Text in 1-on-1 chats is encrypted with AES-GCM under a key derived by X25519
+ECDH. The private key lives only in platform secure storage, so:
+
+- **Signing in on a new device generates a fresh key pair** and republishes the
+  public key. Messages sent to the old key can no longer be decrypted, and show
+  as *"Unable to decrypt this message"*. There is no key backup or multi-device
+  sync yet.
+- The chat-list preview and push notification body are stored/sent server-side
+  and therefore show `🔒 Message` rather than the text.
+- Group messages and media are **not** encrypted.
 
 ---
 
@@ -134,3 +193,7 @@ Firebase Storage:
 | Images not uploading | Check Storage rules and permissions |
 | Hive adapter not registered | Ensure HiveService.init() runs before runApp() |
 | minSdk error | android/app/build.gradle minSdk must be >= 23 |
+| "The query requires an index" | Deploy `firestore.indexes.json` (see above) |
+| Calls never connect | Deploy `firestore.rules` — the `calls/` collection needs an explicit rule, or Firestore default-denies all signalling |
+| Media upload fails | Enable Firebase Storage in the console, then deploy `storage.rules` |
+| Notification body is gibberish | Redeploy `functions/` — encrypted messages must not be pushed verbatim |

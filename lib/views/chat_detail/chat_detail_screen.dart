@@ -28,10 +28,17 @@ import 'package:go_router/go_router.dart';
 class ChatDetailScreen extends ConsumerStatefulWidget {
   const ChatDetailScreen({
     super.key,
-    required this.chat,
+    required this.chatId,
+    this.initialChat,
   });
 
-  final CachedChatModel chat;
+  /// The conversation to open. This is the only required input, so the screen
+  /// can be reached from a deep link or a notification tap.
+  final String chatId;
+
+  /// Optional pre-loaded summary, passed when navigating from the chat list so
+  /// the header renders immediately instead of flashing a loading state.
+  final CachedChatModel? initialChat;
 
   @override
   ConsumerState<ChatDetailScreen> createState() => _ChatDetailScreenState();
@@ -41,11 +48,24 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
   final _scrollController = ScrollController();
   String? _replyingToMessage;
 
-  String get chatId => widget.chat.chatId;
+  /// Messages read out of Hive once on open, so the list has something to show
+  /// before Firestore's first snapshot arrives. Read once rather than on every
+  /// build — it touches disk.
+  late final List<MessageModel> _initialCachedMessages =
+      HiveService.getCachedMessages(chatId);
+
+  /// Id of the newest message we've already animated in. Without this, every
+  /// bubble replayed its entrance animation on each rebuild and each scroll.
+  String? _lastAnimatedMessageId;
+
+  bool _isLoadingMore = false;
+
+  String get chatId => widget.chatId;
 
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _markAsRead();
     });
@@ -53,16 +73,67 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
 
   @override
   void dispose() {
+    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
+  }
+
+  /// Pulls in an older page of history once the user reaches the top.
+  void _onScroll() {
+    if (!_scrollController.hasClients || _isLoadingMore) return;
+    if (_scrollController.position.pixels > 200) return;
+    if (!ref.read(hasMoreMessagesProvider(chatId))) return;
+
+    _isLoadingMore = true;
+    ref.read(chatNotifierProvider.notifier).loadMoreMessages(chatId);
+    // The widened window arrives as a new snapshot; release the latch once it
+    // has had a frame to land so we don't request several pages at once.
+    Future<void>.delayed(const Duration(milliseconds: 600), () {
+      if (mounted) _isLoadingMore = false;
+    });
+  }
+
+  /// Persists the latest snapshot and keeps the view pinned to the newest
+  /// message. Runs from a listener rather than from `build`, which previously
+  /// wrote to Hive and scheduled a scroll on *every* rebuild.
+  void _onMessages(List<MessageModel> messages) {
+    HiveService.cacheMessages(chatId, messages);
+    HiveService.trimChatMessages(chatId);
+
+    if (messages.isEmpty) return;
+    final newestId = messages.last.id;
+    if (newestId == _lastAnimatedMessageId) return;
+
+    // Messages that arrive while the screen is open are read the moment they
+    // land. Previously this only ran once in initState, so anything received
+    // while the user sat looking at the conversation stayed unread until they
+    // navigated away and back.
+    _markAsRead();
+
+    final isFirstLoad = _lastAnimatedMessageId == null;
+    _lastAnimatedMessageId = newestId;
+
+    // Only follow the conversation when the user is already near the bottom,
+    // so arriving messages don't yank them out of the history they're reading.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final position = _scrollController.position;
+      final atBottom =
+          position.maxScrollExtent - position.pixels < 300;
+      if (isFirstLoad || atBottom) {
+        _scrollToBottom(animate: !isFirstLoad);
+      }
+    });
   }
 
   Future<void> _markAsRead() async {
     final currentUser = ref.read(currentUserProvider).valueOrNull;
     if (currentUser == null) return;
+    final chat = ref.read(chatStreamProvider(chatId)) ?? widget.initialChat;
     await ref.read(chatNotifierProvider.notifier).markAsRead(
           chatId: chatId,
           currentUserId: currentUser.id,
+          isGroup: chat?.isGroup ?? false,
         );
   }
 
@@ -104,17 +175,26 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final currentUser = ref.watch(currentUserProvider).valueOrNull;
+    final chatsAsync = ref.watch(chatListStreamProvider);
+    final realTimeChat =
+        ref.watch(chatStreamProvider(chatId)) ?? widget.initialChat;
+
+    // Arrived by deep link or notification and the chat list hasn't resolved
+    // this conversation yet.
+    if (realTimeChat == null) {
+      return _buildUnresolved(context, isLoading: chatsAsync.isLoading);
+    }
+
     final messagesAsync = ref.watch(messagesStreamProvider(chatId));
-    final realTimeChat = ref.watch(chatStreamProvider(chatId)).valueOrNull ?? widget.chat;
     final settings = ref.watch(settingsProvider);
 
-    // Cache messages to Hive whenever new ones arrive
-    messagesAsync.whenData((messages) {
-      HiveService.cacheMessages(chatId, messages);
-      // Scroll to bottom on new message
-      WidgetsBinding.instance.addPostFrameCallback(
-          (_) => _scrollToBottom());
-    });
+    // Cache messages to Hive and follow the conversation when new ones arrive.
+    // `ref.listen` fires only on an actual change, unlike the previous
+    // `whenData` call which ran on every single rebuild.
+    ref.listen<AsyncValue<List<MessageModel>>>(
+      messagesStreamProvider(chatId),
+      (_, next) => next.whenData(_onMessages),
+    );
 
     DecorationImage? bgImage;
     if (settings.chatWallpaper.startsWith('image:')) {
@@ -141,11 +221,11 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
             child: messagesAsync.when(
               loading: () {
                 // Show Hive-cached messages instantly
-                final cached =
-                    HiveService.getCachedMessages(chatId);
+                final cached = _initialCachedMessages;
                 if (cached.isNotEmpty) {
                   return _MessageList(
                     messages: cached,
+                    newestMessageId: _lastAnimatedMessageId,
                     currentUserId: currentUser?.id ?? '',
                     scrollController: _scrollController,
                     onReply: (msg) => _setReply(msg.text ?? 'Media'),
@@ -196,6 +276,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                 }
                 return _MessageList(
                   messages: messages,
+                  newestMessageId: _lastAnimatedMessageId,
                   currentUserId: currentUser?.id ?? '',
                   scrollController: _scrollController,
                   onReply: (msg) => _setReply(msg.text ?? 'Media'),
@@ -270,6 +351,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                 senderId: currentUser.id,
                 receiverId: realTimeChat.isGroup ? chatId : realTimeChat.otherUserId, // receiver is chat ID for groups
                 isGroup: realTimeChat.isGroup,
+                participants: realTimeChat.participants,
                 senderName: currentUser.displayName,
                 senderPhotoUrl: currentUser.photoUrl,
                 replyingToMessage: _replyingToMessage,
@@ -281,13 +363,40 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     );
   }
 
+  /// Shown when the screen is opened for a chat we can't describe yet — the
+  /// chat list is still loading, or the id doesn't correspond to a
+  /// conversation this user is part of.
+  Widget _buildUnresolved(BuildContext context, {required bool isLoading}) {
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: AppBar(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        elevation: 1,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded,
+              size: 20, color: AppTheme.primaryColor),
+          onPressed: () => Navigator.of(context).canPop()
+              ? Navigator.of(context).pop()
+              : context.go('/chats'),
+        ),
+      ),
+      body: isLoading
+          ? const AppLoadingIndicator(label: 'Opening conversation...')
+          : const EmptyStateWidget(
+              icon: Icons.search_off_rounded,
+              title: 'Conversation not found',
+              subtitle: 'It may have been removed, or you are not a member.',
+            ),
+    );
+  }
+
   PreferredSizeWidget _buildAppBar(BuildContext context, UserModel? currentUser, CachedChatModel realTimeChat) {
     final isBlocked = currentUser?.blockedUsers.contains(realTimeChat.otherUserId) ?? false;
     final isTyping = realTimeChat.typingUsers?[realTimeChat.otherUserId] == true;
     return AppBar(
       backgroundColor: Theme.of(context).colorScheme.surface,
       elevation: 1,
-      shadowColor: Colors.black.withOpacity(0.05),
+      shadowColor: Colors.black.withValues(alpha: 0.05),
       titleSpacing: 0,
       leading: IconButton(
         icon: Icon(Icons.arrow_back_ios_new_rounded,
@@ -459,9 +568,14 @@ class _MessageList extends StatelessWidget {
     required this.onForward,
     required this.onReact,
     required this.onDeleteForEveryone,
+    this.newestMessageId,
   });
 
   final List<MessageModel> messages;
+
+  /// Only this message animates in; older bubbles render statically so
+  /// scrolling through history doesn't re-run an animation per row.
+  final String? newestMessageId;
   final String currentUserId;
   final ScrollController scrollController;
   final Function(MessageModel) onReply;
@@ -486,21 +600,26 @@ class _MessageList extends StatelessWidget {
               message.timestamp,
             );
 
+        final bubble = MessageBubble(
+          message: message,
+          isOwn: isOwn,
+          onReply: () => onReply(message),
+          onForward: () => onForward(message),
+          onReact: (emoji) => onReact(message, emoji),
+          onDeleteForEveryone: () => onDeleteForEveryone(message),
+        );
+
         return Column(
+          key: ValueKey(message.id),
           children: [
-            if (showDateSep)
-              DateSeparator(date: message.timestamp),
-            MessageBubble(
-              message: message,
-              isOwn: isOwn,
-              onReply: () => onReply(message),
-              onForward: () => onForward(message),
-              onReact: (emoji) => onReact(message, emoji),
-              onDeleteForEveryone: () => onDeleteForEveryone(message),
-            )
-                .animate()
-                .fadeIn(duration: 250.ms)
-                .slideY(begin: 0.1, end: 0, duration: 200.ms),
+            if (showDateSep) DateSeparator(date: message.timestamp),
+            if (message.id == newestMessageId)
+              bubble
+                  .animate()
+                  .fadeIn(duration: 250.ms)
+                  .slideY(begin: 0.1, end: 0, duration: 200.ms)
+            else
+              bubble,
           ],
         );
       },

@@ -9,7 +9,7 @@ class AppTheme {
   static const Color primaryColor = Color(0xFF007AFF); // iOS Blue / Modern Blue
   static const Color primaryVariant = Color(0xFF0056B3);
   static const Color secondaryColor = Color(0xFF34C759); // Modern Green
-  
+
   // Light Theme Colors
   static const Color backgroundLight = Color(0xFFF2F2F7); // Soft gray background
   static const Color surfaceLight = Colors.white;
@@ -26,6 +26,11 @@ class AppTheme {
 
   static const Color successColor = Color(0xFF34C759);
   static const Color errorColor = Color(0xFFFF3B30);
+
+  /// Neutral fill for chips, group avatars and secondary surfaces.
+  /// Referenced across five screens but never actually declared, which is one
+  /// of the errors that stopped the project compiling.
+  static const Color surfaceVariant = Color(0xFFE9E9EB);
 
   // ── Bubble colors ──────────────────────────────────────────────────────────
   static const Color ownBubble = primaryColor;
