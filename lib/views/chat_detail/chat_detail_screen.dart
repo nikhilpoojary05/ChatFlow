@@ -297,7 +297,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
           ),
 
           // Real-time typing bubble above the input bar
-          if (realTimeChat.typingUsers?[realTimeChat.otherUserId] == true)
+          if (_someoneElseIsTyping(realTimeChat, currentUser?.id))
             Align(
               alignment: Alignment.centerLeft,
               child: Padding(
@@ -363,6 +363,19 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     );
   }
 
+  /// Whether anyone other than the signed-in user is currently typing.
+  ///
+  /// A group's `otherUserId` is the chat id, not a person, so the old lookup
+  /// `typingUsers[otherUserId]` could never match and the indicator never
+  /// appeared in groups at all. Checking for any *other* participant works for
+  /// both conversation shapes.
+  static bool _someoneElseIsTyping(CachedChatModel chat, String? currentUserId) {
+    final typing = chat.typingUsers;
+    if (typing == null || typing.isEmpty) return false;
+    return typing.entries
+        .any((e) => e.value == true && e.key != currentUserId);
+  }
+
   /// Shown when the screen is opened for a chat we can't describe yet — the
   /// chat list is still loading, or the id doesn't correspond to a
   /// conversation this user is part of.
@@ -392,7 +405,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
 
   PreferredSizeWidget _buildAppBar(BuildContext context, UserModel? currentUser, CachedChatModel realTimeChat) {
     final isBlocked = currentUser?.blockedUsers.contains(realTimeChat.otherUserId) ?? false;
-    final isTyping = realTimeChat.typingUsers?[realTimeChat.otherUserId] == true;
+    final isTyping = _someoneElseIsTyping(realTimeChat, currentUser?.id);
     return AppBar(
       backgroundColor: Theme.of(context).colorScheme.surface,
       elevation: 1,
@@ -443,7 +456,12 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
+            child: GestureDetector(
+              onTap: realTimeChat.isGroup
+                  ? () => context.push('/group/$chatId')
+                  : null,
+              behavior: HitTestBehavior.opaque,
+              child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
@@ -476,6 +494,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                         ),
                       ),
               ],
+            ),
             ),
           ),
         ],
@@ -519,7 +538,14 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
             tooltip: 'Voice call',
           ),
         ],
-        if (!realTimeChat.isGroup)
+        if (realTimeChat.isGroup)
+          IconButton(
+            icon: const Icon(Icons.info_outline_rounded,
+                color: AppTheme.primaryColor),
+            tooltip: 'Group info',
+            onPressed: () => context.push('/group/$chatId'),
+          )
+        else
           PopupMenuButton<String>(
           icon: const Icon(Icons.more_vert_rounded, color: AppTheme.primaryColor),
           onSelected: (value) async {

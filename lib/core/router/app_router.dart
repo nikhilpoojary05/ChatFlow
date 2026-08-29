@@ -7,6 +7,7 @@ import 'package:real_time_chat/views/auth/login_screen.dart';
 import 'package:real_time_chat/views/auth/register_screen.dart';
 import 'package:real_time_chat/views/auth/splash_screen.dart';
 import 'package:real_time_chat/views/chat_detail/chat_detail_screen.dart';
+import 'package:real_time_chat/views/chat_detail/group_info_screen.dart';
 import 'package:real_time_chat/views/chat_list/chat_list_screen.dart';
 import 'package:real_time_chat/views/chat_list/create_group_screen.dart';
 import 'package:real_time_chat/views/settings/chat_settings_screen.dart';
@@ -102,6 +103,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           );
         },
+      ),
+      GoRoute(
+        path: '/group/:chatId',
+        name: 'group_info',
+        pageBuilder: (context, state) => MaterialPage(
+          key: state.pageKey,
+          child: GroupInfoScreen(chatId: state.pathParameters['chatId']!),
+        ),
       ),
       GoRoute(
         path: '/create-group',

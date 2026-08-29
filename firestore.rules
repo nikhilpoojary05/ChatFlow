@@ -80,19 +80,56 @@ service cloud.firestore {
       allow create: if isAuthenticated()
                     && request.auth.uid in request.resource.data.participants;
 
-      // Participants may update the conversation preview, typing state, unread
-      // counts and group metadata — but NOT the membership. Rewriting
-      // `participants` would let anyone add themselves to, or evict someone
-      // from, a chat.
+      // ── Membership changes ────────────────────────────────────────────
       //
-      // Compared as a set rather than by equality: list equality is
-      // order-sensitive, and a client rewriting the same two members in a
-      // different order is a no-op that should not be rejected.
+      // Compared as sets, because list equality is order-sensitive and a
+      // client rewriting the same members in a different order is a no-op
+      // that should not be rejected.
+
+      function oldMembers() {
+        return resource.data.participants.toSet();
+      }
+
+      function newMembers() {
+        return request.resource.data.participants.toSet();
+      }
+
+      function membershipUnchanged() {
+        return newMembers().hasAll(oldMembers())
+               && oldMembers().hasAll(newMembers());
+      }
+
+      function isGroupChat() {
+        return resource.data.get('isGroup', false) == true;
+      }
+
+      /// A group member may invite others. Nobody may be evicted, and the
+      /// inviter has to still be in the group afterwards.
+      function membersOnlyAdded() {
+        return newMembers().hasAll(oldMembers())
+               && request.auth.uid in request.resource.data.participants;
+      }
+
+      /// A member may remove themselves — and only themselves. The new list
+      /// must be exactly the old one minus the caller.
+      function callerLeftOnly() {
+        return oldMembers().hasAll(newMembers())
+               && !(request.auth.uid in request.resource.data.participants)
+               && newMembers().hasAll(
+                    oldMembers().difference([request.auth.uid].toSet())
+                  );
+      }
+
+      // Participants may update the conversation preview, typing state, unread
+      // counts and group metadata. Membership is otherwise pinned: rewriting
+      // `participants` on a 1-on-1 chat would let anyone add themselves to, or
+      // evict someone from, a private conversation.
       allow update: if isChatParticipant(resource.data)
-                    && request.resource.data.participants
-                         .hasOnly(resource.data.participants)
-                    && request.resource.data.participants
-                         .hasAll(resource.data.participants);
+                    && (
+                         membershipUnchanged()
+                         || (isGroupChat()
+                             && (membersOnlyAdded() || callerLeftOnly()))
+                       );
 
       allow delete: if false;
 

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:real_time_chat/core/constants/app_constants.dart';
 import 'package:real_time_chat/models/cached_chat_model.dart';
 import 'package:real_time_chat/models/message_model.dart';
+import 'package:real_time_chat/models/user_model.dart';
 import 'package:real_time_chat/providers/auth_provider.dart';
 import 'package:real_time_chat/repositories/chat_repository.dart';
 import 'package:real_time_chat/services/hive_service.dart';
@@ -87,6 +88,27 @@ final chatStreamProvider =
     if (chat.chatId == chatId) return chat;
   }
   return null;
+});
+
+/// Resolves the profiles of everyone in a chat, for the group info screen.
+///
+/// Keyed by chat id rather than by the participant list: Riverpod families
+/// compare their argument by equality, and Dart `List`s compare by identity, so
+/// a `List<String>` key would spawn a fresh provider — and a fresh network
+/// fetch — on every single rebuild.
+///
+/// The membership is projected to a joined string before being watched, so
+/// this re-runs when someone actually joins or leaves and not merely because
+/// the chat list re-emitted.
+final chatParticipantsProvider =
+    FutureProvider.family<List<UserModel>, String>((ref, chatId) {
+  final memberKey = ref.watch(
+    chatStreamProvider(chatId)
+        .select((chat) => (chat?.participants ?? const <String>[]).join(',')),
+  );
+  if (memberKey.isEmpty) return Future.value(const <UserModel>[]);
+
+  return ref.watch(chatRepositoryProvider).getParticipants(memberKey.split(','));
 });
 
 // ── Chat message sender ────────────────────────────────────────────────────
@@ -249,6 +271,30 @@ class ChatNotifier extends AsyncNotifier<void> {
       participants: participants,
       groupPhotoUrl: groupPhotoUrl,
     );
+  }
+
+  /// Adds people to an existing group.
+  Future<void> addParticipants({
+    required String chatId,
+    required List<String> userIds,
+  }) async {
+    await _repo.addParticipants(chatId: chatId, userIds: userIds);
+  }
+
+  /// Removes the current user from a group.
+  Future<void> leaveGroup({
+    required String chatId,
+    required String userId,
+  }) async {
+    await _repo.leaveGroup(chatId: chatId, userId: userId);
+  }
+
+  /// Renames a group.
+  Future<void> renameGroup({
+    required String chatId,
+    required String groupName,
+  }) async {
+    await _repo.renameGroup(chatId: chatId, groupName: groupName);
   }
 }
 

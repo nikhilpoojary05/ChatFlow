@@ -476,6 +476,74 @@ class ChatRepository {
     return value is num ? value.toInt().clamp(0, 999) : 0;
   }
 
+  // ── Group membership ───────────────────────────────────────────────────────
+
+  /// Adds [userIds] to an existing group.
+  ///
+  /// Uses `arrayUnion` so two people inviting at the same time can't clobber
+  /// each other, and so re-adding an existing member is a no-op. New members
+  /// start with a zeroed badge rather than inheriting a count from a
+  /// conversation they couldn't see.
+  Future<void> addParticipants({
+    required String chatId,
+    required List<String> userIds,
+  }) async {
+    if (userIds.isEmpty) return;
+
+    await _firestore.collection(AppConstants.chatsCollection).doc(chatId).set(
+      {
+        AppConstants.fieldParticipants: FieldValue.arrayUnion(userIds),
+        AppConstants.fieldUnreadCounts: {for (final id in userIds) id: 0},
+      },
+      SetOptions(merge: true),
+    );
+  }
+
+  /// Removes the current user from a group.
+  ///
+  /// Only ever removes the caller — the security rules reject a write that
+  /// drops anyone else, so this can't be used to evict people.
+  Future<void> leaveGroup({
+    required String chatId,
+    required String userId,
+  }) async {
+    await _firestore.collection(AppConstants.chatsCollection).doc(chatId).set(
+      {
+        AppConstants.fieldParticipants: FieldValue.arrayRemove([userId]),
+      },
+      SetOptions(merge: true),
+    );
+  }
+
+  /// Renames a group.
+  Future<void> renameGroup({
+    required String chatId,
+    required String groupName,
+  }) async {
+    await _firestore
+        .collection(AppConstants.chatsCollection)
+        .doc(chatId)
+        .update({'groupName': groupName});
+  }
+
+  /// Fetches the profiles of everyone in a chat, for the group info screen.
+  Future<List<UserModel>> getParticipants(List<String> userIds) async {
+    if (userIds.isEmpty) return const [];
+
+    // `whereIn` caps at 30 values per query, so page through in chunks.
+    const chunkSize = 30;
+    final users = <UserModel>[];
+    for (var i = 0; i < userIds.length; i += chunkSize) {
+      final chunk = userIds.skip(i).take(chunkSize).toList();
+      final snap = await _firestore
+          .collection(AppConstants.usersCollection)
+          .where(AppConstants.fieldId, whereIn: chunk)
+          .get();
+      users.addAll(snap.docs.map((d) => UserModel.fromJson(d.data())));
+    }
+    return users;
+  }
+
   static Map<String, bool>? _parseTypingMap(dynamic data) {
     if (data == null || data is! Map) return null;
     final map = <String, bool>{};
