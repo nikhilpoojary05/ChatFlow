@@ -23,44 +23,118 @@ import 'package:real_time_chat/providers/auth_provider.dart';
 bool kFirebaseReady = false;
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  // In a release build Flutter's default ErrorWidget is a bare grey box, so a
+  // widget that throws during build shows up as a blank screen with no clue as
+  // to why. Replace it with something that actually names the failure — a
+  // release crash on a device you can't attach a debugger to is otherwise
+  // almost impossible to diagnose.
+  ErrorWidget.builder = (details) => _FatalErrorScreen(
+        title: 'Something broke while drawing the screen',
+        detail: details.exceptionAsString(),
+      );
 
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
-
-  // ── Hive & SharedPrefs ────────────────────────────────────────────────────
-  await Hive.initFlutter();
-  await HiveService.init();
-  final sharedPrefs = await SharedPreferences.getInstance();
-
-  // ── Firebase (gracefully skipped if not configured yet) ─────────────────
   try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-    // Background message handler only supported on Android/iOS, not web
-    if (!kIsWeb) {
-      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-    }
-    kFirebaseReady = true;
-    debugPrint('[Firebase] Initialised successfully ✅');
-  } catch (e) {
-    // Firebase not yet configured — run in UI preview mode.
-    // To fix: add google-services.json and fill in lib/firebase_options.dart
-    debugPrint('[Firebase] Not configured — running in UI preview mode. Error: $e');
-    kFirebaseReady = false;
-  }
+    WidgetsFlutterBinding.ensureInitialized();
 
-  runApp(
-    ProviderScope(
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(sharedPrefs),
-      ],
-      child: const ChatFlowApp(),
-    ),
-  );
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+
+    // ── Hive & SharedPrefs ──────────────────────────────────────────────────
+    await Hive.initFlutter();
+    await HiveService.init();
+    final sharedPrefs = await SharedPreferences.getInstance();
+
+    // ── Firebase (gracefully skipped if not configured yet) ───────────────
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      // Background message handler only supported on Android/iOS, not web
+      if (!kIsWeb) {
+        FirebaseMessaging.onBackgroundMessage(
+            firebaseMessagingBackgroundHandler);
+      }
+      kFirebaseReady = true;
+      debugPrint('[Firebase] Initialised successfully ✅');
+    } catch (e) {
+      // Firebase not yet configured — run in UI preview mode.
+      // To fix: add google-services.json and fill in lib/firebase_options.dart
+      debugPrint(
+          '[Firebase] Not configured — running in UI preview mode. Error: $e');
+      kFirebaseReady = false;
+    }
+
+    runApp(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(sharedPrefs),
+        ],
+        child: const ChatFlowApp(),
+      ),
+    );
+  } catch (e, stack) {
+    // Anything thrown before runApp leaves the engine with nothing to draw,
+    // which is indistinguishable from a hang. Put the reason on screen.
+    debugPrint('[Startup] Fatal: $e\n$stack');
+    runApp(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: _FatalErrorScreen(
+          title: 'ChatFlow could not start',
+          detail: '$e\n\n$stack',
+        ),
+      ),
+    );
+  }
+}
+
+/// Last-resort diagnostic screen. Deliberately plain: it must not depend on
+/// theming, fonts, or providers, since any of those may be what failed.
+class _FatalErrorScreen extends StatelessWidget {
+  const _FatalErrorScreen({required this.title, required this.detail});
+
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Container(
+        color: const Color(0xFF1C1C1E),
+        padding: const EdgeInsets.fromLTRB(20, 64, 20, 24),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.error_outline, color: Color(0xFFFF3B30), size: 40),
+              const SizedBox(height: 16),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 16),
+              SelectableText(
+                detail,
+                style: const TextStyle(
+                  color: Color(0xFFFF9F9F),
+                  fontSize: 12,
+                  height: 1.5,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class ChatFlowApp extends ConsumerWidget {
