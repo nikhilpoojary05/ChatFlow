@@ -56,3 +56,8 @@ windows/runner/obj/
 windows/runner/Debug/
 windows/runner/Release/
 windows/x64/
+
+# Android release signing — never commit these.
+android/key.properties
+**/*.jks
+**/*.keystore
