@@ -11,7 +11,14 @@ import 'package:real_time_chat/core/constants/app_constants.dart';
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   debugPrint('[FCM] Background message received: ${message.messageId}');
-  // Processing is handled by the OS notification display.
+
+  // A call push carries no notification payload — it is data-only, precisely so
+  // that it lands here and the app can raise a full-screen incoming call rather
+  // than a passive entry in the shade. Ordinary messages do carry one and are
+  // displayed by the OS without any help from us.
+  if (message.data['type'] == 'incoming_call') {
+    await NotificationRepository().showIncomingCall(message.data);
+  }
 }
 
 /// Manages Firebase Cloud Messaging and local notification display.
@@ -45,6 +52,18 @@ class NotificationRepository {
     _openChatController.close();
   }
 
+  /// A payload is either a chat id or `call:<callId>`.
+  void _handleNotificationTap(String? payload) {
+    if (payload == null || payload.isEmpty) return;
+    if (payload.startsWith('call:')) {
+      // Opening the app is enough: the in-app listener picks the ringing call
+      // straight out of Firestore and shows the normal incoming-call UI.
+      dismissIncomingCall();
+      return;
+    }
+    _requestOpenChat(payload);
+  }
+
   void _requestOpenChat(String? chatId) {
     if (chatId == null || chatId.isEmpty) return;
     if (_openChatController.isClosed) return;
@@ -73,10 +92,22 @@ class NotificationRepository {
       importance: Importance.high,
     );
 
-    await _localNotifications
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(androidChannel);
+    // Calls get their own channel at max importance. Android only allows a
+    // full-screen notification — the kind that takes over the lock screen —
+    // from a channel declared this way.
+    const callChannel = AndroidNotificationChannel(
+      AppConstants.callChannelId,
+      AppConstants.callChannelName,
+      description: AppConstants.callChannelDesc,
+      importance: Importance.max,
+      playSound: false, // The app plays the ringtone itself.
+      enableVibration: false,
+    );
+
+    final android = _localNotifications.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    await android?.createNotificationChannel(androidChannel);
+    await android?.createNotificationChannel(callChannel);
 
     // Initialize local notifications plugin
     const initSettings = InitializationSettings(
@@ -86,7 +117,7 @@ class NotificationRepository {
       initSettings,
       // Tapping a notification we raised ourselves while the app was open.
       onDidReceiveNotificationResponse: (response) =>
-          _requestOpenChat(response.payload),
+          _handleNotificationTap(response.payload),
     );
 
     // The background handler is registered from main() (guarded for web, where
@@ -94,7 +125,7 @@ class NotificationRepository {
     // on the web build.
 
     // Foreground message handler
-    FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+    FirebaseMessaging.onMessage.listen(_handleMessage);
 
     // Tap while the app was backgrounded.
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
@@ -144,6 +175,56 @@ class NotificationRepository {
   }
 
   // ── Foreground Notifications ───────────────────────────────────────────────
+
+  static const int _incomingCallNotificationId = 990001;
+
+  /// Routes an incoming push to the right presentation.
+  Future<void> _handleMessage(RemoteMessage message) async {
+    if (message.data['type'] == 'incoming_call') {
+      await showIncomingCall(message.data);
+      return;
+    }
+    await _handleForegroundMessage(message);
+  }
+
+  /// Raises a full-screen incoming-call notification.
+  ///
+  /// The in-app call listener is a Firestore subscription living in the app
+  /// process, so a closed app never learns it is being called. This is what
+  /// wakes the phone; opening it hands over to the normal in-app call UI,
+  /// which finds the ringing call already waiting in Firestore.
+  Future<void> showIncomingCall(Map<String, dynamic> data) async {
+    final callerName = (data['callerName'] as String?) ?? 'Someone';
+    final hasVideo = data['hasVideo'] == 'true';
+
+    await _localNotifications.show(
+      _incomingCallNotificationId,
+      callerName,
+      hasVideo ? 'Incoming video call' : 'Incoming voice call',
+      payload: 'call:' + ((data['callId'] as String?) ?? ''),
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          AppConstants.callChannelId,
+          AppConstants.callChannelName,
+          channelDescription: AppConstants.callChannelDesc,
+          importance: Importance.max,
+          priority: Priority.max,
+          category: AndroidNotificationCategory.call,
+          // Takes over the screen, including over the lock screen, rather than
+          // sliding quietly into the shade.
+          fullScreenIntent: true,
+          ongoing: true,
+          autoCancel: false,
+          timeoutAfter: 45000,
+          icon: '@mipmap/ic_launcher',
+        ),
+      ),
+    );
+  }
+
+  /// Removes the incoming-call notification once it is answered or gone.
+  Future<void> dismissIncomingCall() =>
+      _localNotifications.cancel(_incomingCallNotificationId);
 
   /// Displays a local notification when a message arrives while the app is open.
   Future<void> _handleForegroundMessage(RemoteMessage message) async {

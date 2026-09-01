@@ -80,6 +80,7 @@ class WebRtcService {
     required Function(RTCIceCandidate) onLocalCandidate,
     required Function(MediaStream) onAddStream,
     void Function()? onConnected,
+    void Function()? onDisconnected,
   }) async {
     _pendingRemoteCandidates.clear();
     _remoteDescriptionSet = false;
@@ -88,8 +89,16 @@ class WebRtcService {
     // Authoritative "we are talking" signal, and the only reliable one for
     // audio-only calls, which never produce a video track.
     peerConnection?.onConnectionState = (state) {
-      if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
-        onConnected?.call();
+      switch (state) {
+        case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
+          onConnected?.call();
+          break;
+        case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
+        case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
+          onDisconnected?.call();
+          break;
+        default:
+          break;
       }
     };
 

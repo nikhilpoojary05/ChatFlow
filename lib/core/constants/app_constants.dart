@@ -43,6 +43,13 @@ class AppConstants {
   static const String notificationChannelDesc =
       'Notifications for new chat messages';
 
+  // Calls need their own channel: Android only permits a full-screen
+  // notification from a channel declared at max importance.
+  static const String callChannelId = 'incoming_calls';
+  static const String callChannelName = 'Incoming Calls';
+  static const String callChannelDesc =
+      'Ringing for incoming voice and video calls';
+
   // App
   static const String appName = 'ChatFlow';
   static const int messagePageSize = 30;

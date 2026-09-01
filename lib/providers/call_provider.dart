@@ -1,9 +1,14 @@
 import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:real_time_chat/models/call_model.dart';
 import 'package:real_time_chat/providers/auth_provider.dart';
+import 'package:real_time_chat/providers/chat_provider.dart';
 import 'package:real_time_chat/repositories/call_repository.dart';
+import 'package:real_time_chat/services/call_ringer_service.dart';
+import 'package:real_time_chat/services/push_relay_service.dart';
 import 'package:real_time_chat/services/webrtc_service.dart';
 
 class CallState {
@@ -18,6 +23,9 @@ class CallState {
   final bool isSpeakerOn;
   final bool isCameraOff;
 
+  /// True when the peer connection has dropped but has not given up.
+  final bool isReconnecting;
+
   /// When media started flowing, for the on-screen call timer.
   final DateTime? connectedAt;
 
@@ -29,6 +37,7 @@ class CallState {
     this.isMuted = false,
     this.isSpeakerOn = false,
     this.isCameraOff = false,
+    this.isReconnecting = false,
     this.connectedAt,
   });
 
@@ -43,6 +52,7 @@ class CallState {
     bool? isMuted,
     bool? isSpeakerOn,
     bool? isCameraOff,
+    bool? isReconnecting,
     DateTime? connectedAt,
   }) {
     return CallState(
@@ -53,6 +63,7 @@ class CallState {
       isMuted: isMuted ?? this.isMuted,
       isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
       isCameraOff: isCameraOff ?? this.isCameraOff,
+      isReconnecting: isReconnecting ?? this.isReconnecting,
       connectedAt: connectedAt ?? this.connectedAt,
     );
   }
@@ -68,6 +79,7 @@ class CallNotifier extends StateNotifier<CallState> {
   StreamSubscription? _activeCallSub;
   StreamSubscription? _candidateSub;
   Timer? _ringTimeout;
+  Timer? _reconnectTimeout;
 
   /// Whose incoming calls we are currently subscribed to.
   String? _listeningFor;
@@ -85,6 +97,7 @@ class CallNotifier extends StateNotifier<CallState> {
   @override
   void dispose() {
     _ringTimeout?.cancel();
+    _reconnectTimeout?.cancel();
     _incomingCallSub?.cancel();
     _activeCallSub?.cancel();
     _candidateSub?.cancel();
@@ -136,8 +149,18 @@ class CallNotifier extends StateNotifier<CallState> {
         return;
       }
 
+      // Stop ringing the moment the call stops being answerable.
+      if (calls.first.status != CallStatus.ringing) CallRingerService.stop();
+
       final incoming = calls.first;
       final current = state.currentCall;
+
+      // Already on a call: turn the new one away rather than letting it
+      // overwrite the one in progress, which used to drop both.
+      if (current != null && current.id != incoming.id) {
+        _callRepo.rejectCall(incoming.id);
+        return;
+      }
 
       // Keep the ringing call's data fresh. `createCall` writes the document
       // first and `setOffer` patches the SDP offer in a moment later, so the
@@ -146,10 +169,15 @@ class CallNotifier extends StateNotifier<CallState> {
       // offer never arrived, answerCall() found none, and the call could never
       // connect.
       if (current == null || current.id == incoming.id) {
+        // Ring only on the first sighting; later snapshots are the offer and
+        // status arriving, and restarting the ringtone each time would stutter.
+        if (current == null) CallRingerService.start();
+
         state = CallState(
           currentCall: incoming,
           isIncoming: true,
           isConnected: state.isConnected,
+          isSpeakerOn: state.isSpeakerOn,
         );
       }
     });
@@ -186,6 +214,10 @@ class CallNotifier extends StateNotifier<CallState> {
       final callId = await _callRepo.createCall(pending);
       state = state.copyWith(currentCall: pending.copyWith(id: callId));
 
+      // Wake the other phone. Unawaited: the call proceeds regardless, and
+      // someone with the app already open does not need the push at all.
+      unawaited(PushRelayService().notifyIncomingCall(callId: callId));
+
       // Setup WebRTC and create offer
       await _setupWebRtc(callId, isCaller: true);
       final offer = await _webRtc.createOffer();
@@ -209,6 +241,7 @@ class CallNotifier extends StateNotifier<CallState> {
   void _startRingTimeout() {
     _ringTimeout?.cancel();
     _ringTimeout = Timer(_ringTimeoutDuration, () {
+      // Unanswered: hangUp records it as missed on its way out.
       if (!state.isConnected && state.currentCall != null) {
         hangUp();
       }
@@ -221,6 +254,8 @@ class CallNotifier extends StateNotifier<CallState> {
     final current = state.currentCall;
     if (current == null) return;
     final callId = current.id;
+
+    await CallRingerService.stop();
 
     try {
       await initRenderers();
@@ -269,21 +304,63 @@ class CallNotifier extends StateNotifier<CallState> {
   // ── Hang up / Reject ──────────────────────────────────────────────────────
 
   Future<void> rejectCall() async {
-    if (state.currentCall != null) {
-      await _callRepo.rejectCall(state.currentCall!.id);
+    final call = state.currentCall;
+    if (call != null) {
+      await _callRepo.rejectCall(call.id);
+      // The caller records the outcome; declining just ends it here.
     }
     _cleanup();
   }
 
   Future<void> hangUp() async {
-    if (state.currentCall != null) {
-      await _callRepo.endCall(state.currentCall!.id);
+    final call = state.currentCall;
+    if (call != null) {
+      await _callRepo.endCall(call.id);
+      await _recordCallInChat(call);
     }
     _cleanup();
   }
 
+  /// Leaves a trace of the call in the conversation.
+  ///
+  /// Calls used to vanish entirely when they ended — a call nobody picked up
+  /// left no record at all, so the person who missed it never found out.
+  ///
+  /// Only the caller writes the entry, otherwise both sides would post one.
+  Future<void> _recordCallInChat(CallModel call) async {
+    final me = ref.read(currentUserProvider).valueOrNull;
+    if (me == null || me.id != call.callerId) return;
+
+    final kind = call.hasVideo ? 'Video call' : 'Voice call';
+    final String summary;
+
+    if (state.isConnected && state.connectedAt != null) {
+      final elapsed = DateTime.now().difference(state.connectedAt!);
+      final minutes = elapsed.inMinutes.toString().padLeft(2, '0');
+      final seconds = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
+      summary = '📞 $kind · $minutes:$seconds';
+    } else {
+      summary = '📞 Missed $kind'.replaceFirst(kind, kind.toLowerCase());
+    }
+
+    try {
+      final chatRepo = ref.read(chatRepositoryProvider);
+      await chatRepo.sendMessage(
+        chatId: chatRepo.buildChatId(call.callerId, call.calleeId),
+        senderId: call.callerId,
+        receiverId: call.calleeId,
+        text: summary,
+      );
+    } catch (e) {
+      // A missing call record is not worth surfacing over a finished call.
+      debugPrint('[Call] Could not record the call in the chat: $e');
+    }
+  }
+
   Future<void> _cleanup() async {
+    await CallRingerService.stop();
     _ringTimeout?.cancel();
+    _reconnectTimeout?.cancel();
     _activeCallSub?.cancel();
     _candidateSub?.cancel();
     await _webRtc.hangUp(localRenderer, remoteRenderer);
@@ -310,7 +387,22 @@ class CallNotifier extends StateNotifier<CallState> {
         // Voice-only calls carry no video track, so onAddStream alone is a
         // shaky signal for them. The peer connection state is authoritative.
         _ringTimeout?.cancel();
+        _reconnectTimeout?.cancel();
+        if (state.isReconnecting) {
+          state = state.copyWith(isReconnecting: false);
+        }
         _markConnected();
+      },
+      onDisconnected: () {
+        // ICE can recover on its own from a brief network change, so say
+        // "reconnecting" rather than dropping the call immediately — but do
+        // not leave someone staring at a dead call forever either.
+        if (!state.isConnected || state.isReconnecting) return;
+        state = state.copyWith(isReconnecting: true);
+        _reconnectTimeout?.cancel();
+        _reconnectTimeout = Timer(const Duration(seconds: 25), () {
+          if (state.isReconnecting) hangUp();
+        });
       },
     );
 

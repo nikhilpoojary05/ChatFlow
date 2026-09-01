@@ -47,6 +47,10 @@ export default {
     }
 
     try {
+      const url = new URL(request.url);
+      if (url.pathname.replace(/\/+$/, '') === '/call') {
+        return await handleCallNotify(request, env);
+      }
       return await handleNotify(request, env);
     } catch (err) {
       console.error('Unhandled error:', err && err.stack ? err.stack : err);
@@ -158,6 +162,105 @@ async function handleNotify(request, env) {
 
   const sent = results.filter((r) => r.ok).length;
   return json({ sent, failed: results.length - sent, prunedTokens: dead.length });
+}
+
+/**
+ * Wakes the callee's phone for an incoming call.
+ *
+ * Without this, a call could only be received while the app happened to be
+ * running: the incoming-call listener is a Firestore subscription inside the
+ * app process, so a closed or evicted app never learns it is being called.
+ *
+ * Sent at high priority with a short TTL — a call is worthless thirty seconds
+ * late — and as a data message, so the app can raise a full-screen incoming
+ * call rather than a passive notification.
+ */
+async function handleCallNotify(request, env) {
+  const projectId = env.FIREBASE_PROJECT_ID;
+  const serviceAccount = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT);
+  if (!projectId || !serviceAccount) {
+    return json({ error: 'Worker is not configured' }, 500);
+  }
+
+  const authHeader = request.headers.get('Authorization') || '';
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  if (!idToken) return json({ error: 'Missing bearer token' }, 401);
+
+  let callerUid;
+  try {
+    callerUid = await verifyFirebaseIdToken(idToken, projectId);
+  } catch (err) {
+    return json({ error: 'Invalid token' }, 401);
+  }
+
+  const body = await request.json().catch(() => null);
+  const callId = body && body.callId;
+  if (!callId) return json({ error: 'callId is required' }, 400);
+
+  const accessToken = await getAccessToken(serviceAccount);
+  const [call] = await batchGet(projectId, accessToken, [`calls/${callId}`]);
+  if (!call) return json({ error: 'Not found' }, 404);
+
+  // Only the person placing the call may announce it.
+  if (call.callerId !== callerUid) {
+    return json({ error: 'Not your call' }, 403);
+  }
+  if (call.status !== 'ringing') {
+    return json({ sent: 0, reason: 'call is no longer ringing' });
+  }
+
+  const [callee] = await batchGet(projectId, accessToken, [
+    `users/${call.calleeId}`,
+  ]);
+  if (!callee || !callee.fcmToken) {
+    return json({ sent: 0, reason: 'callee has no usable token' });
+  }
+  if ((callee.blockedUsers || []).includes(callerUid)) {
+    return json({ sent: 0, reason: 'blocked' });
+  }
+
+  const response = await fetch(
+    `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: {
+          token: callee.fcmToken,
+          // Data-only: the app decides how to present it, which is what allows
+          // a full-screen incoming call instead of a notification shade entry.
+          data: {
+            type: 'incoming_call',
+            callId: String(callId),
+            callerId: String(call.callerId),
+            callerName: String(call.callerName || 'Someone'),
+            hasVideo: call.hasVideo ? 'true' : 'false',
+          },
+          android: {
+            priority: 'high',
+            // Past this the call has already timed out, so delivering it later
+            // would only ring for a call nobody is waiting on.
+            ttl: '45s',
+          },
+          apns: {
+            headers: { 'apns-priority': '10', 'apns-push-type': 'background' },
+            payload: { aps: { 'content-available': 1 } },
+          },
+        },
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    const detail = await response.text();
+    console.error('Call push failed:', response.status, detail);
+    return json({ sent: 0, error: 'FCM rejected the call push' }, 502);
+  }
+
+  return json({ sent: 1 });
 }
 
 /**

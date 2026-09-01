@@ -68,4 +68,36 @@ class PushRelayService {
       debugPrint('[Push] Could not reach the relay: $e');
     }
   }
+
+  /// Wakes the callee's phone for an incoming call.
+  ///
+  /// The in-app listener only runs while the app does, so without this a call
+  /// placed to someone whose app is closed reaches nothing at all.
+  Future<void> notifyIncomingCall({required String callId}) async {
+    if (!PushRelayConfig.isConfigured) return;
+
+    try {
+      final idToken = await _auth.currentUser?.getIdToken();
+      if (idToken == null) return;
+
+      final base = PushRelayConfig.endpoint.replaceAll(RegExp(r'/+$'), '');
+      final response = await _client
+          .post(
+            Uri.parse('$base/call'),
+            headers: {
+              'Authorization': 'Bearer $idToken',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'callId': callId}),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode >= 300) {
+        debugPrint('[Push] Call relay returned ${response.statusCode}: '
+            '${response.body}');
+      }
+    } catch (e) {
+      debugPrint('[Push] Could not announce the call: $e');
+    }
+  }
 }

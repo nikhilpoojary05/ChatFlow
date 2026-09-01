@@ -259,6 +259,7 @@ class _CallStatusState extends State<_CallStatus> {
 }
 
 String _statusLine(CallState state) {
+  if (state.isReconnecting) return 'Reconnecting...';
   if (!state.isConnected) {
     return state.isIncoming ? 'Connecting...' : 'Ringing...';
   }
