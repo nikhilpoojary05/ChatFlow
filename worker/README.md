@@ -41,7 +41,7 @@ Firebase Console → **Project settings** → **Service accounts** →
 **Generate new private key**. A JSON file downloads.
 
 Treat it like a password: it can read and write your entire Firestore. Never
-commit it, and never put it in `wrangler.toml`.
+commit it, and never put it in `wrangler.jsonc`.
 
 ### 2. Deploy
 
