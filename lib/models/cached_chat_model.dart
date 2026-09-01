@@ -31,6 +31,7 @@ class CachedChatModel extends HiveObject {
     this.groupName,
     this.groupPhotoUrl,
     this.participants,
+    this.typingSince,
   });
 
   @HiveField(0)
@@ -81,6 +82,36 @@ class CachedChatModel extends HiveObject {
   @HiveField(15)
   List<String>? participants;
 
+  /// When each participant last signalled that they were typing.
+  ///
+  /// Replaces the old boolean flag, which had no way to expire: if the writer
+  /// was killed, backgrounded or offline before it could send the matching
+  /// "stopped", the flag stayed true in Firestore and everyone saw "typing..."
+  /// forever. A timestamp lets the *reader* decide it has gone stale, so a
+  /// vanished client can no longer strand the indicator.
+  @HiveField(16)
+  Map<String, DateTime>? typingSince;
+
+  /// How long a typing signal stays believable. Writers refresh well inside
+  /// this while someone is actually typing.
+  static const typingTimeout = Duration(seconds: 8);
+
+  /// Whether anyone other than [currentUserId] is typing right now.
+  ///
+  /// Evaluated against the clock on every call rather than cached, so the
+  /// indicator disappears on its own once the signal stops being refreshed.
+  bool isSomeoneTyping(String? currentUserId) {
+    final signals = typingSince;
+    if (signals == null || signals.isEmpty) return false;
+
+    final now = DateTime.now();
+    for (final entry in signals.entries) {
+      if (entry.key == currentUserId) continue;
+      if (now.difference(entry.value) < typingTimeout) return true;
+    }
+    return false;
+  }
+
   /// Builds the composite Firestore chat document ID from two user IDs.
   /// Always sorted to ensure both parties reference the same document.
   static String buildChatId(String uid1, String uid2) {
@@ -105,6 +136,9 @@ class CachedChatModel extends HiveObject {
         if (groupName != null) 'groupName': groupName,
         if (groupPhotoUrl != null) 'groupPhotoUrl': groupPhotoUrl,
         if (participants != null) 'participants': participants,
+        if (typingSince != null)
+          'typingSince': typingSince!
+              .map((key, value) => MapEntry(key, value.toIso8601String())),
       };
 
   factory CachedChatModel.fromJson(Map<String, dynamic> json) =>
@@ -126,6 +160,9 @@ class CachedChatModel extends HiveObject {
         groupName: json['groupName'] as String?,
         groupPhotoUrl: json['groupPhotoUrl'] as String?,
         participants: (json['participants'] as List?)?.map((e) => e as String).toList(),
+        typingSince: (json['typingSince'] as Map?)?.map(
+          (key, value) => MapEntry(key as String, DateTime.parse(value as String)),
+        ),
       );
 
   static Map<String, bool>? _parseTypingUsers(dynamic data) {

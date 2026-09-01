@@ -60,9 +60,17 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   bool _isRecording = false;
   bool _isUploadingVoice = false;
 
-  /// How long a composed-but-unsent draft keeps showing "typing…" to the other
-  /// side before it lapses.
-  static const _typingLinger = Duration(seconds: 6);
+  /// How often the typing signal is refreshed while someone is actively
+  /// typing. Comfortably inside CachedChatModel.typingTimeout, so the reader
+  /// keeps seeing it; stop typing and it lapses on its own a few seconds later.
+  static const _typingRefresh = Duration(seconds: 3);
+
+  /// How long a composed-but-unsent draft keeps refreshing the signal before
+  /// giving up, so an abandoned draft does not broadcast indefinitely.
+  static const _typingLinger = Duration(seconds: 20);
+
+  Timer? _typingHeartbeat;
+  DateTime? _typingStartedAt;
 
   @override
   void initState() {
@@ -75,8 +83,9 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     _recordTicker?.cancel();
     _recorder.dispose();
     _typingTimeout?.cancel();
-    // Leaving the screen mid-draft used to leave the other person staring at a
-    // permanent "typing…" indicator, because nothing ever cleared the flag.
+    _typingHeartbeat?.cancel();
+    // Best-effort clear on the way out. If it fails — or the process is killed
+    // outright — the reader now expires the signal on its own.
     if (_hasText) _setTyping(false);
     _controller.removeListener(_onTextChanged);
     _controller.dispose();
@@ -86,18 +95,40 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
 
   void _onTextChanged() {
     final hasText = _controller.text.trim().isNotEmpty;
-    if (hasText == _hasText) return;
 
-    setState(() => _hasText = hasText);
-    _setTyping(hasText);
+    if (hasText != _hasText) {
+      setState(() => _hasText = hasText);
+      if (!hasText) {
+        _stopTyping();
+        return;
+      }
+    }
 
-    _typingTimeout?.cancel();
-    if (hasText) {
-      // Auto-expire so an abandoned draft doesn't broadcast forever.
-      _typingTimeout = Timer(_typingLinger, () {
-        if (mounted) _setTyping(false);
+    if (!hasText) return;
+
+    // Every keystroke pushes the lapse point back, and the heartbeat keeps the
+    // signal alive in the meantime. A single write per keystroke would hammer
+    // Firestore; refreshing on a timer costs one write every few seconds.
+    _typingStartedAt = DateTime.now();
+    if (_typingHeartbeat == null) {
+      _setTyping(true);
+      _typingHeartbeat = Timer.periodic(_typingRefresh, (_) {
+        final since = _typingStartedAt;
+        if (!mounted || since == null) return;
+        if (DateTime.now().difference(since) > _typingLinger) {
+          _stopTyping();
+        } else {
+          _setTyping(true);
+        }
       });
     }
+  }
+
+  void _stopTyping() {
+    _typingHeartbeat?.cancel();
+    _typingHeartbeat = null;
+    _typingStartedAt = null;
+    _setTyping(false);
   }
 
   void _setTyping(bool isTyping) {
@@ -122,6 +153,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     final replyTo = widget.replyingToMessage;
     _controller.clear();
     _typingTimeout?.cancel();
+    _stopTyping();
     setState(() => _isSending = true);
 
     try {

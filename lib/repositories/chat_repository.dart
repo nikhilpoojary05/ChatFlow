@@ -332,13 +332,18 @@ class ChatRepository {
   }) async {
     final ref = _firestore.collection(AppConstants.chatsCollection).doc(chatId);
 
+    // A timestamp rather than a flag, so the reader can expire it. See
+    // CachedChatModel.typingSince for why a boolean could get stuck forever.
     if (isTyping) {
       await ref.set({
-        'typingUsers': {userId: true}
+        'typingSince': {userId: Timestamp.now()}
       }, SetOptions(merge: true));
     } else {
       await ref.set({
-        'typingUsers': {userId: FieldValue.delete()}
+        'typingSince': {userId: FieldValue.delete()},
+        // Clear the retired boolean too, so a flag stranded by an older build
+        // does not linger in the document.
+        'typingUsers': {userId: FieldValue.delete()},
       }, SetOptions(merge: true));
     }
   }
@@ -438,7 +443,7 @@ class ChatRepository {
             groupName: data['groupName'] as String?,
             groupPhotoUrl: data['groupPhotoUrl'] as String?,
             participants: participants,
-            typingUsers: _parseTypingMap(data['typingUsers']),
+            typingSince: _parseTypingSince(data['typingSince']),
           ));
         } else {
           // 1-on-1 logic
@@ -460,7 +465,7 @@ class ChatRepository {
             isOtherUserOnline: otherUser.isPresent,
             unreadCount: _unreadFor(data, currentUserId),
             participants: participants,
-            typingUsers: _parseTypingMap(data['typingUsers']),
+            typingSince: _parseTypingSince(data['typingSince']),
           ));
         }
       }
@@ -612,11 +617,16 @@ class ChatRepository {
     return users;
   }
 
-  static Map<String, bool>? _parseTypingMap(dynamic data) {
-    if (data == null || data is! Map) return null;
-    final map = <String, bool>{};
+  /// Reads the typing timestamps off a chat document.
+  ///
+  /// Values written by older builds were plain booleans with no timestamp, and
+  /// are deliberately ignored: those are exactly the stranded flags this change
+  /// exists to stop honouring.
+  static Map<String, DateTime>? _parseTypingSince(dynamic data) {
+    if (data is! Map) return null;
+    final map = <String, DateTime>{};
     data.forEach((key, value) {
-      if (value is bool) map[key.toString()] = value;
+      if (value is Timestamp) map[key.toString()] = value.toDate();
     });
     return map.isEmpty ? null : map;
   }

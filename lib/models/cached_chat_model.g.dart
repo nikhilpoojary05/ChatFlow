@@ -33,13 +33,14 @@ class CachedChatModelAdapter extends TypeAdapter<CachedChatModel> {
       groupName: fields[13] as String?,
       groupPhotoUrl: fields[14] as String?,
       participants: (fields[15] as List?)?.cast<String>(),
+      typingSince: (fields[16] as Map?)?.cast<String, DateTime>(),
     );
   }
 
   @override
   void write(BinaryWriter writer, CachedChatModel obj) {
     writer
-      ..writeByte(16)
+      ..writeByte(17)
       ..writeByte(0)
       ..write(obj.chatId)
       ..writeByte(1)
@@ -71,7 +72,9 @@ class CachedChatModelAdapter extends TypeAdapter<CachedChatModel> {
       ..writeByte(14)
       ..write(obj.groupPhotoUrl)
       ..writeByte(15)
-      ..write(obj.participants);
+      ..write(obj.participants)
+      ..writeByte(16)
+      ..write(obj.typingSince);
   }
 
   @override

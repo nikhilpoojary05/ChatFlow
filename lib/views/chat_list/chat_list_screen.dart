@@ -184,7 +184,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                     loading: () {
                       final cached = HiveService.getCachedChats();
                       if (cached.isNotEmpty) {
-                        return _ChatList(chats: cached);
+                        return _ChatList(chats: cached, currentUserId: currentUser?.id);
                       }
                       return const ChatListShimmer();
                     },
@@ -203,7 +203,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                           subtitle: 'Tap the button below to start a new chat',
                         );
                       }
-                      return _ChatList(chats: chats);
+                      return _ChatList(chats: chats, currentUserId: currentUser?.id);
                     },
                   ),
                 ),
@@ -220,9 +220,12 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
 // ── Chat list ─────────────────────────────────────────────────────────────
 
 class _ChatList extends StatelessWidget {
-  const _ChatList({required this.chats});
+  const _ChatList({required this.chats, this.currentUserId});
 
   final List<CachedChatModel> chats;
+
+  /// Used to exclude our own typing signal from the indicator.
+  final String? currentUserId;
 
   @override
   Widget build(BuildContext context) {
@@ -236,17 +239,26 @@ class _ChatList extends StatelessWidget {
         endIndent: 16,
       ),
       itemBuilder: (context, index) {
-        return _ChatTile(chat: chats[index], index: index);
+        return _ChatTile(
+          chat: chats[index],
+          index: index,
+          currentUserId: currentUserId,
+        );
       },
     );
   }
 }
 
 class _ChatTile extends StatelessWidget {
-  const _ChatTile({required this.chat, required this.index});
+  const _ChatTile({
+    required this.chat,
+    required this.index,
+    this.currentUserId,
+  });
 
   final CachedChatModel chat;
   final int index;
+  final String? currentUserId;
 
   @override
   Widget build(BuildContext context) {
@@ -357,7 +369,7 @@ class _ChatTile extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(
-                          child: chat.typingUsers?[chat.otherUserId] == true
+                          child: chat.isSomeoneTyping(currentUserId)
                               ? Text(
                                   'typing...',
                                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(

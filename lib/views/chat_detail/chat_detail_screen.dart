@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -60,12 +61,24 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
 
   bool _isLoadingMore = false;
 
+  /// Re-renders periodically so a typing signal that stops being refreshed
+  /// ages out on screen. Firestore only pushes a new snapshot when the document
+  /// changes, and a client that vanished mid-typing never writes again — so
+  /// without this the indicator would sit there until something else happened.
+  Timer? _typingTicker;
+
   String get chatId => widget.chatId;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    _typingTicker = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) {
+        if (mounted) setState(() {});
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _markAsRead();
     });
@@ -73,6 +86,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
 
   @override
   void dispose() {
+    _typingTicker?.cancel();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
@@ -321,7 +335,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
           ),
 
           // Real-time typing bubble above the input bar
-          if (_someoneElseIsTyping(realTimeChat, currentUser?.id))
+          if (realTimeChat.isSomeoneTyping(currentUser?.id))
             Align(
               alignment: Alignment.centerLeft,
               child: Padding(
@@ -426,18 +440,6 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     return 'Something went wrong loading this conversation.';
   }
 
-  /// Whether anyone other than the signed-in user is currently typing.
-  ///
-  /// A group's `otherUserId` is the chat id, not a person, so the old lookup
-  /// `typingUsers[otherUserId]` could never match and the indicator never
-  /// appeared in groups at all. Checking for any *other* participant works for
-  /// both conversation shapes.
-  static bool _someoneElseIsTyping(CachedChatModel chat, String? currentUserId) {
-    final typing = chat.typingUsers;
-    if (typing == null || typing.isEmpty) return false;
-    return typing.entries
-        .any((e) => e.value == true && e.key != currentUserId);
-  }
 
   /// Shown when the screen is opened for a chat we can't describe yet — the
   /// chat list is still loading, or the id doesn't correspond to a
@@ -468,7 +470,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
 
   PreferredSizeWidget _buildAppBar(BuildContext context, UserModel? currentUser, CachedChatModel realTimeChat) {
     final isBlocked = currentUser?.blockedUsers.contains(realTimeChat.otherUserId) ?? false;
-    final isTyping = _someoneElseIsTyping(realTimeChat, currentUser?.id);
+    final isTyping = realTimeChat.isSomeoneTyping(currentUser?.id);
     return AppBar(
       backgroundColor: Theme.of(context).colorScheme.surface,
       elevation: 1,
