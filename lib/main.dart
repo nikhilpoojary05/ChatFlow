@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -26,6 +27,12 @@ import 'package:real_time_chat/providers/auth_provider.dart';
 /// When false the app runs in UI-preview mode (no backend).
 bool kFirebaseReady = false;
 
+/// How far startup got, for the watchdog below to report.
+String _startupStage = 'starting up';
+
+/// Set once the app has been handed to the framework.
+bool _appLaunched = false;
+
 Future<void> main() async {
   // In a release build Flutter's default ErrorWidget is a bare grey box, so a
   // widget that throws during build shows up as a blank screen with no clue as
@@ -37,20 +44,48 @@ Future<void> main() async {
         detail: details.exceptionAsString(),
       );
 
+  // Startup watchdog.
+  //
+  // The error screen above only catches things that *throw*. Startup can also
+  // simply never finish — a plugin waiting on a platform channel that never
+  // answers, or a disk read that hangs — and the result is a blank screen with
+  // nothing logged at all: indistinguishable from a crash, and far harder to
+  // chase. If the app has not launched in time, say where it stopped.
+  Timer(const Duration(seconds: 12), () {
+    if (_appLaunched) return;
+    runApp(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: _FatalErrorScreen(
+          title: 'ChatFlow is stuck starting',
+          detail: 'It stopped responding at: $_startupStage\n\n'
+              'This step never finished and never failed, so there is no error '
+              'to report. Send this screen on and it can be traced from here.',
+        ),
+      ),
+    );
+  });
+
   try {
+    _startupStage = 'initialising Flutter';
     WidgetsFlutterBinding.ensureInitialized();
 
+    _startupStage = 'setting screen orientation';
     await SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
       DeviceOrientation.portraitDown,
     ]);
 
     // ── Hive & SharedPrefs ──────────────────────────────────────────────────
+    _startupStage = 'opening the local database';
     await Hive.initFlutter();
     await HiveService.init();
+
+    _startupStage = 'reading saved settings';
     final sharedPrefs = await SharedPreferences.getInstance();
 
     // ── Firebase (gracefully skipped if not configured yet) ───────────────
+    _startupStage = 'connecting to Firebase';
     try {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
@@ -98,6 +133,8 @@ Future<void> main() async {
       kFirebaseReady = false;
     }
 
+    _startupStage = 'building the interface';
+    _appLaunched = true;
     runApp(
       ProviderScope(
         overrides: [
@@ -107,15 +144,16 @@ Future<void> main() async {
       ),
     );
   } catch (e, stack) {
+    _appLaunched = true;
     // Anything thrown before runApp leaves the engine with nothing to draw,
     // which is indistinguishable from a hang. Put the reason on screen.
-    debugPrint('[Startup] Fatal: $e\n$stack');
+    debugPrint('[Startup] Fatal while $_startupStage: $e\n$stack');
     runApp(
       MaterialApp(
         debugShowCheckedModeBanner: false,
         home: _FatalErrorScreen(
           title: 'ChatFlow could not start',
-          detail: '$e\n\n$stack',
+          detail: 'Failed while $_startupStage.\n\n$e\n\n$stack',
         ),
       ),
     );
