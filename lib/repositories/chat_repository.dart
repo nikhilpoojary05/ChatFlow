@@ -463,6 +463,7 @@ class ChatRepository {
                 (data[AppConstants.fieldLastMessageTime] as Timestamp?)?.toDate() ??
                     DateTime.now(),
             isOtherUserOnline: otherUser.isPresent,
+            otherUserLastSeen: otherUser.lastSeen,
             unreadCount: _unreadFor(data, currentUserId),
             participants: participants,
             typingSince: _parseTypingSince(data['typingSince']),

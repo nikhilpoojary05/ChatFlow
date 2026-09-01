@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:real_time_chat/core/config/cloudinary_config.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:real_time_chat/core/theme/app_theme.dart';
 
@@ -26,7 +27,7 @@ class MediaPreviewWidget extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: CachedNetworkImage(
-            imageUrl: mediaUrl,
+            imageUrl: CloudinaryConfig.thumbnail(mediaUrl),
             width: 220,
             height: 220,
             fit: BoxFit.cover,
@@ -103,7 +104,8 @@ class _FullScreenImageView extends StatelessWidget {
       body: Hero(
         tag: 'media_$messageId',
         child: PhotoView(
-          imageProvider: CachedNetworkImageProvider(mediaUrl),
+          imageProvider:
+              CachedNetworkImageProvider(CloudinaryConfig.fullSize(mediaUrl)),
           minScale: PhotoViewComputedScale.contained,
           maxScale: PhotoViewComputedScale.covered * 3,
           backgroundDecoration:

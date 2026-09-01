@@ -54,4 +54,41 @@ class CloudinaryConfig {
   static Uri uploadUri(String resourceType) => Uri.parse(
         'https://api.cloudinary.com/v1_1/$cloudName/$resourceType/upload',
       );
+
+  // ── Delivery transformations ──────────────────────────────────────────────
+  //
+  // Cloudinary resizes and re-encodes on the fly from the delivery URL, at no
+  // cost and with no change to what was uploaded. Without this the app served
+  // the untouched original everywhere: a 4 MB phone photo was downloaded in
+  // full to fill a bubble a few hundred pixels wide.
+  //
+  // `f_auto` picks a modern format the device supports (usually WebP), and
+  // `q_auto` picks a quality that looks the same but weighs far less.
+
+  /// Inserts [transformation] into a Cloudinary delivery URL.
+  ///
+  /// Anything that isn't a Cloudinary URL is returned untouched, so media
+  /// posted before the migration still loads.
+  static String _withTransformation(String url, String transformation) {
+    const marker = '/upload/';
+    final index = url.indexOf(marker);
+    if (index == -1 || !url.contains('res.cloudinary.com')) return url;
+    return url.replaceFirst(marker, '$marker$transformation/');
+  }
+
+  /// Sized for a message bubble.
+  static String thumbnail(String url) =>
+      _withTransformation(url, 'f_auto,q_auto,w_600,c_limit');
+
+  /// Sized for the full-screen viewer — still capped, since no phone screen
+  /// needs a 12-megapixel decode.
+  static String fullSize(String url) =>
+      _withTransformation(url, 'f_auto,q_auto,w_1600,c_limit');
+
+  /// A still frame from a video, for showing before playback starts.
+  static String videoPoster(String url) {
+    final poster = _withTransformation(url, 'so_0,f_auto,q_auto,w_600,c_limit');
+    // Ask for the frame as an image rather than a video file.
+    return poster.replaceFirst(RegExp(r'\.(mp4|mov|m4v|webm)$'), '.jpg');
+  }
 }

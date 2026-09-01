@@ -420,6 +420,19 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     }
   }
 
+  /// The subtitle under the conversation name.
+  static String _presenceLabel(CachedChatModel chat) {
+    if (chat.isGroup) {
+      final count = chat.participants?.length ?? 0;
+      return '$count member${count == 1 ? '' : 's'}';
+    }
+    if (chat.isOtherUserOnline) return 'Online';
+
+    final lastSeen = chat.otherUserLastSeen;
+    if (lastSeen == null) return 'Offline';
+    return AppDateUtils.formatLastSeen(lastSeen);
+  }
+
   /// Decodes the chat wallpaper once and reuses it.
   ///
   /// This used to run on every build, and `MemoryImage` keys off the byte list
@@ -568,9 +581,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                         ),
                       ).animate(onPlay: (c) => c.repeat()).shimmer(duration: 1000.ms)
                     : Text(
-                        realTimeChat.isGroup
-                            ? '${realTimeChat.participants?.length ?? 0} members'
-                            : (realTimeChat.isOtherUserOnline ? 'Online' : 'Offline'),
+                        _presenceLabel(realTimeChat),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,

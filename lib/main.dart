@@ -1,4 +1,7 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -58,6 +61,25 @@ Future<void> main() async {
       }
       kFirebaseReady = true;
       debugPrint('[Firebase] Initialised successfully ✅');
+
+      // Report crashes and uncaught errors.
+      //
+      // Every bug in this app so far surfaced only because someone described
+      // it or sent a screenshot, which catches nothing that happens when
+      // nobody is looking. Crashlytics is free on the Spark plan.
+      if (!kIsWeb) {
+        final crashlytics = FirebaseCrashlytics.instance;
+        FlutterError.onError = (details) {
+          FlutterError.presentError(details);
+          crashlytics.recordFlutterFatalError(details);
+        };
+        // Errors thrown outside the Flutter framework — async gaps, platform
+        // channels — which otherwise vanish silently in a release build.
+        PlatformDispatcher.instance.onError = (error, stack) {
+          crashlytics.recordError(error, stack, fatal: true);
+          return true;
+        };
+      }
     } catch (e) {
       // Firebase not yet configured — run in UI preview mode.
       // To fix: add google-services.json and fill in lib/firebase_options.dart

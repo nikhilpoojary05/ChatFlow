@@ -32,6 +32,7 @@ class CachedChatModel extends HiveObject {
     this.groupPhotoUrl,
     this.participants,
     this.typingSince,
+    this.otherUserLastSeen,
   });
 
   @HiveField(0)
@@ -91,6 +92,10 @@ class CachedChatModel extends HiveObject {
   /// vanished client can no longer strand the indicator.
   @HiveField(16)
   Map<String, DateTime>? typingSince;
+
+  /// When the other participant was last active, for the "last seen" line.
+  @HiveField(17)
+  DateTime? otherUserLastSeen;
 
   /// How long a typing signal stays believable. Writers refresh well inside
   /// this while someone is actually typing.
