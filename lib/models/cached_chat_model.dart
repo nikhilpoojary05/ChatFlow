@@ -5,6 +5,13 @@ part 'cached_chat_model.g.dart';
 /// A locally cached summary of a chat conversation stored in Hive.
 ///
 /// Used to display the chat list instantly on app start, even offline.
+///
+/// Every non-nullable field added after the first release carries an explicit
+/// `defaultValue`. Hive stores records positionally, so a row written by an
+/// older build simply has no entry for a newer field; without a default the
+/// generated adapter casts that missing value straight to `bool`/`int` and
+/// throws `type 'Null' is not a subtype of type 'bool'` while opening the box.
+/// Because that happens during startup it takes the whole app down.
 @HiveType(typeId: 1)
 class CachedChatModel extends HiveObject {
   CachedChatModel({
@@ -47,22 +54,22 @@ class CachedChatModel extends HiveObject {
   @HiveField(6)
   bool isOtherUserOnline;
 
-  @HiveField(7)
+  @HiveField(7, defaultValue: 0)
   int unreadCount;
 
   @HiveField(8)
   Map<String, bool>? typingUsers;
 
-  @HiveField(9)
+  @HiveField(9, defaultValue: false)
   bool isPinned;
 
-  @HiveField(10)
+  @HiveField(10, defaultValue: false)
   bool isMuted;
 
-  @HiveField(11)
+  @HiveField(11, defaultValue: false)
   bool isArchived;
 
-  @HiveField(12)
+  @HiveField(12, defaultValue: false)
   bool isGroup;
 
   @HiveField(13)
