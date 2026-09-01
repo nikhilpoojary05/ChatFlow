@@ -6,6 +6,13 @@ import 'package:real_time_chat/models/user_model.dart';
 import 'package:real_time_chat/services/encryption_service.dart';
 import 'package:uuid/uuid.dart';
 
+/// A participant profile with the time it was fetched, for TTL expiry.
+class _CachedUser {
+  const _CachedUser(this.user, this.fetchedAt);
+  final UserModel user;
+  final DateTime fetchedAt;
+}
+
 /// Handles all Firestore operations for chats and messages.
 ///
 /// Firestore schema:
@@ -25,6 +32,16 @@ class ChatRepository {
 
   final FirebaseFirestore _firestore;
   final _uuid = const Uuid();
+
+  /// Short-lived cache of participant profiles for the chat list.
+  ///
+  /// Every chat-document change re-runs the list mapping, and sending a message
+  /// updates the chat document — so without this, an active conversation
+  /// re-fetched every contact's profile on every message sent or received. The
+  /// TTL stays well inside [UserModel.presenceTimeout] so online indicators are
+  /// no more stale than they already were.
+  static final Map<String, _CachedUser> _userCache = {};
+  static const _userCacheTtl = Duration(seconds: 30);
 
   /// Shared across every operation so its key caches actually pay off — a new
   /// instance per message meant re-fetching keys for every single message.
@@ -394,6 +411,11 @@ class ChatRepository {
         .orderBy(AppConstants.fieldLastMessageTime, descending: true)
         .snapshots()
         .asyncMap((snap) async {
+      // Resolve every counterpart up front and in parallel. The previous
+      // version awaited each lookup inside the loop, so a list of ten chats
+      // cost ten sequential round-trips before anything could render.
+      await _warmUserCache(snap.docs, currentUserId, getUser);
+
       final chats = <CachedChatModel>[];
       for (final doc in snap.docs) {
         final data = doc.data();
@@ -422,7 +444,7 @@ class ChatRepository {
           // 1-on-1 logic
           final otherUserId =
               participants.firstWhere((id) => id != currentUserId, orElse: () => currentUserId);
-          final otherUser = await getUser(otherUserId);
+          final otherUser = _cachedUser(otherUserId);
           if (otherUser == null) continue;
 
           chats.add(CachedChatModel(
@@ -469,6 +491,50 @@ class ChatRepository {
 
     return chatId;
   }
+
+  /// Fetches any counterpart profiles that aren't cached (or have gone stale),
+  /// all at once.
+  static Future<void> _warmUserCache(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+    String currentUserId,
+    Future<UserModel?> Function(String userId) getUser,
+  ) async {
+    final now = DateTime.now();
+    final wanted = <String>{};
+
+    for (final doc in docs) {
+      final data = doc.data();
+      if (data['isGroup'] as bool? ?? false) continue;
+
+      final participants =
+          List<String>.from(data[AppConstants.fieldParticipants] as List);
+      final otherId = participants.firstWhere(
+        (id) => id != currentUserId,
+        orElse: () => currentUserId,
+      );
+      if (otherId == currentUserId) continue;
+
+      final cached = _userCache[otherId];
+      if (cached == null || now.difference(cached.fetchedAt) > _userCacheTtl) {
+        wanted.add(otherId);
+      }
+    }
+
+    if (wanted.isEmpty) return;
+
+    final results = await Future.wait(wanted.map(getUser));
+    for (final user in results) {
+      if (user != null) {
+        _userCache[user.id] = _CachedUser(user, DateTime.now());
+      }
+    }
+  }
+
+  static UserModel? _cachedUser(String userId) => _userCache[userId]?.user;
+
+  /// Drops cached profiles. Called on sign-out so the next account cannot see
+  /// the previous one's contacts.
+  static void clearUserCache() => _userCache.clear();
 
   /// Reads this user's unread badge count off a chat document.
   static int _unreadFor(Map<String, dynamic> data, String userId) {

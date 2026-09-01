@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:real_time_chat/models/user_model.dart';
 import 'package:real_time_chat/repositories/auth_repository.dart';
+import 'package:real_time_chat/repositories/chat_repository.dart';
 import 'package:real_time_chat/providers/notification_provider.dart';
 import 'package:real_time_chat/services/hive_service.dart';
 import 'package:real_time_chat/services/lifecycle_service.dart';
@@ -129,6 +130,7 @@ class AuthNotifier extends AsyncNotifier<void> {
       // this device briefly saw the previous user's conversations rendered
       // from Hive before Firestore replaced them.
       await HiveService.clearAll();
+      ChatRepository.clearUserCache();
       ref.read(session2FaVerifiedProvider.notifier).state = false;
     });
   }
