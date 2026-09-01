@@ -77,14 +77,21 @@ class ChatRepository {
         .collection(AppConstants.messagesSubcollection)
         .orderBy(AppConstants.fieldTimestamp, descending: true)
         .limit(limit)
-        .snapshots()
+        // Metadata changes matter here: a message written offline appears in
+        // the local cache immediately, and the only signal that it has since
+        // been acknowledged by the server is a metadata-only update. Without
+        // this the pending clock would never turn into a tick.
+        .snapshots(includeMetadataChanges: true)
         .asyncMap((snap) async {
       final messages = <MessageModel>[];
 
       // `snap.docs` is newest-first because of the descending order above;
       // reverse it so the UI gets chronological order.
       for (final doc in snap.docs.reversed) {
-        messages.add(await _decrypt(doc.data(), currentUserId));
+        final message = await _decrypt(doc.data(), currentUserId);
+        messages.add(
+          message.copyWith(isPending: doc.metadata.hasPendingWrites),
+        );
       }
       return messages;
     });

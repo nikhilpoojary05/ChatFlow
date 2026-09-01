@@ -51,7 +51,6 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
   bool _hasText = false;
-  bool _isSending = false;
   Timer? _typingTimeout;
 
   final _recorder = VoiceRecorderService();
@@ -148,13 +147,22 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
 
   Future<void> _sendText() async {
     final text = _controller.text.trim();
-    if (text.isEmpty || _isSending) return;
+    if (text.isEmpty) return;
 
     final replyTo = widget.replyingToMessage;
+
+    // Clear and hand off immediately. Firestore applies the write to its local
+    // cache straight away, so the message appears in the thread on this frame,
+    // marked pending until the server acknowledges it.
+    //
+    // The send is deliberately not awaited before re-enabling the composer.
+    // While offline, commit() does not complete until a connection returns —
+    // which used to leave the send button spinning indefinitely and made the
+    // app feel broken exactly when it was working as designed.
     _controller.clear();
     _typingTimeout?.cancel();
     _stopTyping();
-    setState(() => _isSending = true);
+    widget.onCancelReply?.call();
 
     try {
       await ref.read(chatNotifierProvider.notifier).sendTextMessage(
@@ -168,16 +176,16 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
             senderName: widget.senderName,
             senderPhotoUrl: widget.senderPhotoUrl,
           );
-
-      widget.onCancelReply?.call();
     } catch (e) {
-      // A failed send used to swallow the error *and* the message — the text
-      // had already been cleared, so the user's words simply vanished. Put the
-      // draft back and say what happened.
+      // A genuine rejection — a rules denial, say. Firestore rolls the local
+      // write back, so the message disappears from the thread; hand the text
+      // back rather than losing what the user wrote.
       if (!mounted) return;
-      _controller.text = text;
-      _controller.selection =
-          TextSelection.collapsed(offset: _controller.text.length);
+      if (_controller.text.trim().isEmpty) {
+        _controller.text = text;
+        _controller.selection =
+            TextSelection.collapsed(offset: _controller.text.length);
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(_sendErrorMessage(e)),
@@ -186,8 +194,6 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
           duration: const Duration(seconds: 6),
         ),
       );
-    } finally {
-      if (mounted) setState(() => _isSending = false);
     }
   }
 
@@ -609,7 +615,6 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                     ? _SendButton(
                         key: const ValueKey('send'),
                         onTap: _sendText,
-                        isBusy: _isSending,
                       )
                     : _MicButton(
                         key: const ValueKey('mic'),
@@ -692,21 +697,16 @@ class _MicButton extends StatelessWidget {
 }
 
 class _SendButton extends StatelessWidget {
-  const _SendButton({
-    super.key,
-    required this.onTap,
-    this.isBusy = false,
-  });
+  const _SendButton({super.key, required this.onTap});
 
   final VoidCallback onTap;
 
-  /// Blocks the double-tap that would otherwise send the same message twice.
-  final bool isBusy;
-
   @override
   Widget build(BuildContext context) {
+    // No busy state: sending is now instantaneous from the composer's point of
+    // view, and the message's own pending clock reports delivery progress.
     return GestureDetector(
-      onTap: isBusy ? null : onTap,
+      onTap: onTap,
       child: Container(
         width: 48,
         height: 48,
@@ -714,15 +714,7 @@ class _SendButton extends StatelessWidget {
           gradient: AppTheme.primaryGradient,
           shape: BoxShape.circle,
         ),
-        child: isBusy
-            ? const Padding(
-                padding: EdgeInsets.all(14),
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                ),
-              )
-            : const Icon(Icons.send_rounded, color: Colors.white, size: 22),
+        child: const Icon(Icons.send_rounded, color: Colors.white, size: 22),
       ),
     );
   }

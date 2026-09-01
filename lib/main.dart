@@ -1,5 +1,6 @@
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -59,6 +60,15 @@ Future<void> main() async {
         FirebaseMessaging.onBackgroundMessage(
             firebaseMessagingBackgroundHandler);
       }
+      // Firestore keeps a local cache, applies writes to it immediately, and
+      // retries them itself once a connection returns. That is the offline
+      // outbox — declared explicitly rather than relying on platform defaults,
+      // which differ between mobile and web.
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: true,
+        cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+      );
+
       kFirebaseReady = true;
       debugPrint('[Firebase] Initialised successfully ✅');
 

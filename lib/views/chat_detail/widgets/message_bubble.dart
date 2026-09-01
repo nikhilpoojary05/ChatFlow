@@ -456,7 +456,16 @@ class _MessageMeta extends StatelessWidget {
         ),
         if (isOwn) ...[
           const SizedBox(width: 4),
-          _StatusIcon(status: message.status, lightText: lightText),
+          if (message.isPending)
+            Icon(
+              Icons.schedule_rounded,
+              size: 14,
+              color: lightText
+                  ? Colors.white
+                  : Colors.white.withValues(alpha: 0.9),
+            )
+          else
+            _StatusIcon(status: message.status, lightText: lightText),
         ],
       ],
     );
