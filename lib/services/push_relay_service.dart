@@ -1,0 +1,71 @@
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+/// Where the push relay lives.
+///
+/// Sending an FCM message requires a trusted credential, which cannot live in
+/// the app. Firebase's own answer is Cloud Functions, but those require the
+/// Blaze plan — so the one piece that genuinely needs a server runs as a
+/// Cloudflare Worker instead, on its free tier. See `worker/` in this repo.
+class PushRelayConfig {
+  PushRelayConfig._();
+
+  static const String endpoint = String.fromEnvironment(
+    'PUSH_RELAY_URL',
+    defaultValue: '',
+  );
+
+  static bool get isConfigured => endpoint.isNotEmpty;
+}
+
+/// Asks the relay to send a push notification for a message just written.
+class PushRelayService {
+  PushRelayService({http.Client? client, FirebaseAuth? auth})
+      : _client = client ?? http.Client(),
+        _auth = auth ?? FirebaseAuth.instance;
+
+  final http.Client _client;
+  final FirebaseAuth _auth;
+
+  /// Notifies the other participants about [messageId].
+  ///
+  /// Only identifiers are sent. The relay reads the message back from Firestore
+  /// with its own credential and composes the notification there, so a caller
+  /// cannot choose the recipient or dictate the text — which is what would
+  /// otherwise make this endpoint a spam relay.
+  ///
+  /// Fire-and-forget by design: a message that was written successfully must
+  /// never be reported as failed because the notification did not go out.
+  Future<void> notifyNewMessage({
+    required String chatId,
+    required String messageId,
+  }) async {
+    if (!PushRelayConfig.isConfigured) return;
+
+    try {
+      final idToken = await _auth.currentUser?.getIdToken();
+      if (idToken == null) return;
+
+      final response = await _client
+          .post(
+            Uri.parse(PushRelayConfig.endpoint),
+            headers: {
+              'Authorization': 'Bearer $idToken',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'chatId': chatId, 'messageId': messageId}),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode >= 300) {
+        debugPrint('[Push] Relay returned ${response.statusCode}: '
+            '${response.body}');
+      }
+    } catch (e) {
+      debugPrint('[Push] Could not reach the relay: $e');
+    }
+  }
+}

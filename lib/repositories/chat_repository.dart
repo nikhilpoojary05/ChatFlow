@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:real_time_chat/core/constants/app_constants.dart';
 import 'package:real_time_chat/models/cached_chat_model.dart';
 import 'package:real_time_chat/models/message_model.dart';
 import 'package:real_time_chat/models/user_model.dart';
 import 'package:real_time_chat/services/encryption_service.dart';
+import 'package:real_time_chat/services/push_relay_service.dart';
 import 'package:uuid/uuid.dart';
 
 /// A participant profile with the time it was fetched, for TTL expiry.
@@ -42,6 +45,8 @@ class ChatRepository {
   /// no more stale than they already were.
   static final Map<String, _CachedUser> _userCache = {};
   static const _userCacheTtl = Duration(seconds: 30);
+
+  final PushRelayService _pushRelay = PushRelayService();
 
   /// Shared across every operation so its key caches actually pay off — a new
   /// instance per message meant re-fetching keys for every single message.
@@ -239,6 +244,12 @@ class ChatRepository {
     );
 
     await batch.commit();
+
+    // Ask the relay to notify the other participants. Deliberately not awaited:
+    // the message is already delivered as far as the app is concerned, and a
+    // notification that fails to go out must not make a successful send look
+    // like a failure.
+    unawaited(_pushRelay.notifyNewMessage(chatId: chatId, messageId: messageId));
   }
 
   /// Builds the chat-list preview line for a message.

@@ -92,6 +92,24 @@ flutter run
 
 ---
 
+## Push notifications (Cloudflare Worker)
+
+Sending an FCM notification needs a service-account credential, which cannot
+ship inside the app. Firebase's answer is Cloud Functions, which require the
+Blaze plan — so that one piece runs as a Cloudflare Worker on its free tier
+instead. FCM itself is free on Spark.
+
+Setup lives in [`worker/README.md`](worker/README.md). Once deployed, build with:
+
+```bash
+flutter build apk --release --split-per-abi --dart-define=PUSH_RELAY_URL=https://chatflow-push.your-subdomain.workers.dev
+```
+
+Without that flag the app skips the notification call and behaves exactly as
+before, so a build missing it is degraded rather than broken.
+
+---
+
 ## Media storage (Cloudinary)
 
 Photos, video and voice notes are hosted on Cloudinary rather than Firebase
