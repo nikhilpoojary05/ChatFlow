@@ -122,6 +122,7 @@ class ChatRepository {
     List<String>? participants,
     String? senderName,
     String? senderPhotoUrl,
+    int? voiceDuration,
   }) async {
     final messageId = _uuid.v4();
     final now = DateTime.now();
@@ -163,6 +164,7 @@ class ChatRepository {
       mac: mac,
       senderName: senderName,
       senderPhotoUrl: senderPhotoUrl,
+      voiceDuration: voiceDuration,
     );
 
     final batch = _firestore.batch();

@@ -195,6 +195,33 @@ class ChatNotifier extends AsyncNotifier<void> {
     );
   }
 
+  /// Sends a recorded voice note with its length, so the bubble can show the
+  /// duration before the clip is downloaded.
+  Future<void> sendVoiceMessage({
+    required String chatId,
+    required String senderId,
+    required String receiverId,
+    required String mediaUrl,
+    required int durationMs,
+    bool isGroup = false,
+    List<String>? participants,
+    String? senderName,
+    String? senderPhotoUrl,
+  }) async {
+    await _repo.sendMessage(
+      chatId: chatId,
+      senderId: senderId,
+      receiverId: receiverId,
+      mediaUrl: mediaUrl,
+      messageType: MessageType.audio,
+      isGroup: isGroup,
+      participants: participants,
+      senderName: senderName,
+      senderPhotoUrl: senderPhotoUrl,
+      voiceDuration: durationMs,
+    );
+  }
+
   /// Widens the streamed history window for [chatId] by one page.
   void loadMoreMessages(String chatId) {
     final notifier = ref.read(messageWindowProvider(chatId).notifier);

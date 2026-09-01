@@ -59,6 +59,26 @@ class MediaUploadNotifier extends AsyncNotifier<String?> {
     state = url;
     return url.valueOrNull;
   }
+
+  /// Uploads an already-recorded voice note from disk.
+  Future<String?> uploadVoiceNote({
+    required String chatId,
+    required String filePath,
+  }) async {
+    state = const AsyncLoading();
+
+    final url = await AsyncValue.guard(() => _repo.uploadVoiceNote(
+          chatId: chatId,
+          filePath: filePath,
+          onProgress: (progress) {
+            ref.read(uploadProgressProvider.notifier).state = progress;
+          },
+        ));
+
+    ref.read(uploadProgressProvider.notifier).state = null;
+    state = url;
+    return url.valueOrNull;
+  }
 }
 
 final mediaUploadNotifierProvider =

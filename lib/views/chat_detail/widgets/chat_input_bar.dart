@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:real_time_chat/services/voice_recorder_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:real_time_chat/core/theme/app_theme.dart';
@@ -51,6 +54,12 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   bool _isSending = false;
   Timer? _typingTimeout;
 
+  final _recorder = VoiceRecorderService();
+  Timer? _recordTicker;
+  Duration _recordElapsed = Duration.zero;
+  bool _isRecording = false;
+  bool _isUploadingVoice = false;
+
   /// How long a composed-but-unsent draft keeps showing "typing…" to the other
   /// side before it lapses.
   static const _typingLinger = Duration(seconds: 6);
@@ -63,6 +72,8 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
 
   @override
   void dispose() {
+    _recordTicker?.cancel();
+    _recorder.dispose();
     _typingTimeout?.cancel();
     // Leaving the screen mid-draft used to leave the other person staring at a
     // permanent "typing…" indicator, because nothing ever cleared the flag.
@@ -165,6 +176,108 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
       return 'Your session expired. Sign in again to send.';
     }
     return "Message couldn't be sent. Tap send to retry.";
+  }
+
+  // ── Voice notes ──────────────────────────────────────────────────────────
+
+  Future<void> _startRecording() async {
+    final started = await _recorder.start();
+    if (!mounted) return;
+
+    if (!started) {
+      _showSnack(
+        'Microphone access is needed to record a voice message.',
+        isError: true,
+      );
+      return;
+    }
+
+    setState(() {
+      _isRecording = true;
+      _recordElapsed = Duration.zero;
+    });
+
+    _recordTicker =
+        Timer.periodic(const Duration(milliseconds: 200), (_) async {
+      if (!mounted) return;
+      setState(() => _recordElapsed = _recorder.elapsed);
+
+      // Stop at the cap rather than recording something too big to upload.
+      if (_recordElapsed >= VoiceRecorderService.maxDuration) {
+        await _finishRecording();
+      }
+    });
+  }
+
+  Future<void> _cancelRecording() async {
+    _recordTicker?.cancel();
+    await _recorder.cancel();
+    if (mounted) {
+      setState(() {
+        _isRecording = false;
+        _recordElapsed = Duration.zero;
+      });
+    }
+  }
+
+  Future<void> _finishRecording() async {
+    _recordTicker?.cancel();
+    final recording = await _recorder.stop();
+    if (!mounted) return;
+
+    setState(() {
+      _isRecording = false;
+      _recordElapsed = Duration.zero;
+    });
+
+    if (recording == null) {
+      _showSnack('Hold on a little longer to record a message.');
+      return;
+    }
+
+    setState(() => _isUploadingVoice = true);
+    try {
+      final url = await ref
+          .read(mediaUploadNotifierProvider.notifier)
+          .uploadVoiceNote(chatId: widget.chatId, filePath: recording.path);
+
+      if (url == null) throw Exception('Upload returned no URL');
+      if (!mounted) return;
+
+      await ref.read(chatNotifierProvider.notifier).sendVoiceMessage(
+            chatId: widget.chatId,
+            senderId: widget.senderId,
+            receiverId: widget.receiverId,
+            mediaUrl: url,
+            durationMs: recording.duration.inMilliseconds,
+            isGroup: widget.isGroup,
+            participants: widget.participants,
+            senderName: widget.senderName,
+            senderPhotoUrl: widget.senderPhotoUrl,
+          );
+    } catch (e) {
+      if (mounted) _showSnack(_sendErrorMessage(e), isError: true);
+    } finally {
+      if (mounted) setState(() => _isUploadingVoice = false);
+    }
+  }
+
+  void _showSnack(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: isError ? AppTheme.errorColor : null,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
+  static String _formatDuration(Duration d) {
+    final minutes = d.inMinutes.toString().padLeft(2, '0');
+    final seconds = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
   }
 
   // ── Attach media ─────────────────────────────────────────────────────────
@@ -350,6 +463,51 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
             ),
           ),
 
+        // ── Recording bar ─────────────────────────────────────────────────
+        if (_isRecording)
+          Container(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+            decoration: BoxDecoration(color: theme.scaffoldBackgroundColor),
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.delete_outline_rounded,
+                      color: AppTheme.errorColor),
+                  onPressed: _cancelRecording,
+                  tooltip: 'Discard',
+                ),
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: const BoxDecoration(
+                    color: AppTheme.errorColor,
+                    shape: BoxShape.circle,
+                  ),
+                )
+                    .animate(onPlay: (c) => c.repeat(reverse: true))
+                    .fadeIn(duration: 600.ms),
+                const SizedBox(width: 12),
+                Text(
+                  _formatDuration(_recordElapsed),
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Recording...',
+                    style: TextStyle(color: mutedColor, fontSize: 14),
+                  ),
+                ),
+                _SendButton(onTap: _finishRecording),
+              ],
+            ),
+          )
+        else
         // ── Input row ─────────────────────────────────────────────────────
         Container(
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
@@ -420,16 +578,8 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                       )
                     : _MicButton(
                         key: const ValueKey('mic'),
-                        onTap: () {
-                          // Voice notes aren't implemented yet; say so rather
-                          // than leaving a button that does nothing at all.
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Voice messages are coming soon.'),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        },
+                        onTap: _isUploadingVoice ? () {} : _startRecording,
+                        isBusy: _isUploadingVoice,
                       ),
               ),
             ],
@@ -472,14 +622,19 @@ class _IconActionButton extends StatelessWidget {
 }
 
 class _MicButton extends StatelessWidget {
-  const _MicButton({super.key, required this.onTap});
+  const _MicButton({
+    super.key,
+    required this.onTap,
+    this.isBusy = false,
+  });
 
   final VoidCallback onTap;
+  final bool isBusy;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: isBusy ? null : onTap,
       child: Container(
         width: 48,
         height: 48,
@@ -487,7 +642,15 @@ class _MicButton extends StatelessWidget {
           color: AppTheme.primaryColor,
           shape: BoxShape.circle,
         ),
-        child: const Icon(Icons.mic_rounded, color: Colors.white, size: 24),
+        child: isBusy
+            ? const Padding(
+                padding: EdgeInsets.all(14),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              )
+            : const Icon(Icons.mic_rounded, color: Colors.white, size: 24),
       ),
     );
   }

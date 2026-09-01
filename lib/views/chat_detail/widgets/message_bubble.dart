@@ -5,6 +5,7 @@ import 'package:real_time_chat/core/utils/app_date_utils.dart';
 import 'package:real_time_chat/models/message_model.dart';
 import 'package:real_time_chat/views/chat_detail/widgets/media_preview.dart';
 import 'package:real_time_chat/views/chat_detail/widgets/video_preview.dart';
+import 'package:real_time_chat/views/chat_detail/widgets/voice_message_bubble.dart';
 
 /// A single message bubble that adapts its appearance based on whether
 /// the message was sent by the current user or received from the other.
@@ -94,7 +95,10 @@ class MessageBubble extends StatelessWidget {
                           ? _ImageContent(message: message, isOwn: isOwn)
                           : message.isVideo
                               ? _VideoContent(message: message, isOwn: isOwn)
-                              : _TextContent(
+                              : message.isAudio
+                                  ? VoiceMessageContent(
+                                      message: message, isOwn: isOwn)
+                                  : _TextContent(
                                   message: message,
                                   isOwn: isOwn,
                                   showTimestamp: showTimestamp,
