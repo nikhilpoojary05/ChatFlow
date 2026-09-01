@@ -39,6 +39,8 @@ class IncomingCallOverlay extends ConsumerWidget {
                     ),
                     const SizedBox(height: 24),
                     Text(
+                      // The person calling us — not our own name, which is what
+                      // the old single-name model produced here.
                       callState.currentCall!.callerName,
                       style: const TextStyle(
                         fontSize: 28,

@@ -4,6 +4,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:real_time_chat/core/theme/app_theme.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:real_time_chat/providers/auth_provider.dart';
 import 'package:real_time_chat/providers/call_provider.dart';
 
 class CallScreen extends ConsumerWidget {
@@ -23,6 +24,38 @@ class CallScreen extends ConsumerWidget {
       }
     });
 
+    if (callState.error != null) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.phone_disabled_rounded,
+                      color: AppTheme.errorColor, size: 48),
+                  const SizedBox(height: 16),
+                  Text(
+                    callState.error!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 16),
+                  ),
+                  const SizedBox(height: 24),
+                  TextButton(
+                    onPressed: () =>
+                        context.canPop() ? context.pop() : context.go('/chats'),
+                    child: const Text('Close'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     if (callState.currentCall == null) {
       return const Scaffold(
         backgroundColor: Colors.black,
@@ -31,7 +64,10 @@ class CallScreen extends ConsumerWidget {
     }
 
     final isVideo = callState.currentCall!.hasVideo;
-    final name = callState.currentCall!.callerName; // We might want to pass the correct name depending on who called who.
+    // Show whoever is on the other end. Reading `callerName` unconditionally
+    // meant the person who placed the call saw their own name on screen.
+    final myId = ref.watch(currentUserProvider).valueOrNull?.id ?? '';
+    final name = callState.currentCall!.otherPartyName(myId);
 
     return Scaffold(
       backgroundColor: Colors.black,

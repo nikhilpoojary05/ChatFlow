@@ -40,8 +40,17 @@ class WebRtcService {
     RTCVideoRenderer remoteRenderer, {
     required Function(RTCIceCandidate) onLocalCandidate,
     required Function(MediaStream) onAddStream,
+    void Function()? onConnected,
   }) async {
     peerConnection = await createPeerConnection(_configuration);
+
+    // Authoritative "we are talking" signal, and the only reliable one for
+    // audio-only calls, which never produce a video track.
+    peerConnection?.onConnectionState = (state) {
+      if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+        onConnected?.call();
+      }
+    };
 
     // Listen for ICE candidates and pass them to the caller
     peerConnection?.onIceCandidate = (RTCIceCandidate candidate) {

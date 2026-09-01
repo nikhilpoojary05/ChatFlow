@@ -11,21 +11,30 @@ class CallState {
   final bool isIncoming;
   final bool isConnected;
 
+  /// Set when setup fails, so the UI can say why instead of doing nothing.
+  final String? error;
+
   CallState({
     this.currentCall,
     this.isIncoming = false,
     this.isConnected = false,
+    this.error,
   });
+
+  /// True once we have a call but media has not started flowing yet.
+  bool get isRinging => currentCall != null && !isConnected;
 
   CallState copyWith({
     CallModel? currentCall,
     bool? isIncoming,
     bool? isConnected,
+    String? error,
   }) {
     return CallState(
       currentCall: currentCall ?? this.currentCall,
       isIncoming: isIncoming ?? this.isIncoming,
       isConnected: isConnected ?? this.isConnected,
+      error: error,
     );
   }
 }
@@ -39,6 +48,13 @@ class CallNotifier extends StateNotifier<CallState> {
   StreamSubscription? _incomingCallSub;
   StreamSubscription? _activeCallSub;
   StreamSubscription? _candidateSub;
+  Timer? _ringTimeout;
+
+  /// Whose incoming calls we are currently subscribed to.
+  String? _listeningFor;
+
+  /// How long an unanswered outgoing call rings before giving up.
+  static const _ringTimeoutDuration = Duration(seconds: 45);
 
   RTCVideoRenderer localRenderer = RTCVideoRenderer();
   RTCVideoRenderer remoteRenderer = RTCVideoRenderer();
@@ -49,6 +65,7 @@ class CallNotifier extends StateNotifier<CallState> {
 
   @override
   void dispose() {
+    _ringTimeout?.cancel();
     _incomingCallSub?.cancel();
     _activeCallSub?.cancel();
     _candidateSub?.cancel();
@@ -67,73 +84,161 @@ class CallNotifier extends StateNotifier<CallState> {
   // ── Incoming calls ────────────────────────────────────────────────────────
 
   void _listenForIncomingCalls() {
-    // We can't listen if there's no user
-    ref.listen(currentUserProvider, (previous, next) {
-      if (next.valueOrNull != null && _incomingCallSub == null) {
-        _incomingCallSub = _callRepo
-            .getIncomingCalls(next.valueOrNull!.id)
-            .listen((calls) {
-          if (calls.isNotEmpty && state.currentCall == null) {
-            // Only alert if we aren't already in a call
-            state = CallState(currentCall: calls.first, isIncoming: true);
-          }
-        });
+    // `fireImmediately` matters: this notifier is created at app start by
+    // IncomingCallOverlay, and a plain listen only fires on *changes*. If the
+    // user was already resolved by then, nothing ever subscribed and incoming
+    // calls were silently never received.
+    ref.listen(
+      currentUserProvider,
+      (previous, next) => _subscribeToIncoming(next.valueOrNull?.id),
+      fireImmediately: true,
+    );
+  }
+
+  void _subscribeToIncoming(String? userId) {
+    // Re-subscribe when the signed-in user changes. The previous version bailed
+    // out whenever a subscription already existed, so after a sign-out and
+    // sign-in the app kept listening for the *old* account's calls.
+    if (userId == _listeningFor) return;
+    _listeningFor = userId;
+
+    _incomingCallSub?.cancel();
+    _incomingCallSub = null;
+    if (userId == null) return;
+
+    _incomingCallSub = _callRepo.getIncomingCalls(userId).listen((calls) {
+      if (calls.isEmpty) {
+        // The caller hung up before we answered.
+        if (state.isIncoming &&
+            state.currentCall?.status == CallStatus.ringing &&
+            !state.isConnected) {
+          _cleanup();
+        }
+        return;
+      }
+
+      final incoming = calls.first;
+      final current = state.currentCall;
+
+      // Keep the ringing call's data fresh. `createCall` writes the document
+      // first and `setOffer` patches the SDP offer in a moment later, so the
+      // snapshot that first alerts us carries no offer at all. The old guard
+      // (`state.currentCall == null`) ignored every later snapshot, so the
+      // offer never arrived, answerCall() found none, and the call could never
+      // connect.
+      if (current == null || current.id == incoming.id) {
+        state = CallState(
+          currentCall: incoming,
+          isIncoming: true,
+          isConnected: state.isConnected,
+        );
       }
     });
   }
 
   // ── Make a Call (Caller) ──────────────────────────────────────────────────
 
-  Future<void> startCall(String calleeId, String callerName, bool hasVideo) async {
-    if (currentUserId == null) return;
+  Future<void> startCall(String calleeId, String calleeName, bool hasVideo) async {
+    final me = ref.read(currentUserProvider).valueOrNull;
+    if (me == null) return;
 
-    await initRenderers();
-    await _webRtc.initLocalStream(localRenderer, isVideo: hasVideo);
-
-    // Create the call document
-    final call = CallModel(
+    // Show the calling UI before touching the camera. Acquiring media prompts
+    // for permissions and can take a moment or fail outright; doing it first
+    // meant the user tapped the call button and simply nothing happened.
+    final pending = CallModel(
       id: '',
-      callerId: currentUserId!,
-      callerName: callerName,
+      callerId: me.id,
+      callerName: me.displayName,
       calleeId: calleeId,
+      calleeName: calleeName,
       hasVideo: hasVideo,
     );
-    final callId = await _callRepo.createCall(call);
+    state = CallState(currentCall: pending, isIncoming: false);
 
-    state = CallState(
-      currentCall: call.copyWith(id: callId),
-      isIncoming: false,
-    );
+    try {
+      await initRenderers();
+      await _webRtc.initLocalStream(localRenderer, isVideo: hasVideo);
 
-    // Setup WebRTC and create offer
-    await _setupWebRtc(callId, isCaller: true);
-    final offer = await _webRtc.createOffer();
-    await _callRepo.setOffer(callId, offer.toMap());
+      final callId = await _callRepo.createCall(pending);
+      state = state.copyWith(currentCall: pending.copyWith(id: callId));
 
-    // Listen to call state changes (waiting for answer)
-    _listenToActiveCall(callId, isCaller: true);
+      // Setup WebRTC and create offer
+      await _setupWebRtc(callId, isCaller: true);
+      final offer = await _webRtc.createOffer();
+      await _callRepo.setOffer(callId, offer.toMap());
+
+      // Listen to call state changes (waiting for answer)
+      _listenToActiveCall(callId, isCaller: true);
+      _startRingTimeout();
+    } catch (e) {
+      await _cleanup();
+      state = CallState(
+        error: hasVideo
+            ? 'Could not start the video call. Check camera and microphone permissions.'
+            : 'Could not start the call. Check microphone permissions.',
+      );
+      rethrow;
+    }
+  }
+
+  /// Gives up on an outgoing call nobody picks up, instead of ringing forever.
+  void _startRingTimeout() {
+    _ringTimeout?.cancel();
+    _ringTimeout = Timer(_ringTimeoutDuration, () {
+      if (!state.isConnected && state.currentCall != null) {
+        hangUp();
+      }
+    });
   }
 
   // ── Answer a Call (Callee) ────────────────────────────────────────────────
 
   Future<void> answerCall() async {
-    if (state.currentCall == null) return;
-    final callId = state.currentCall!.id;
+    final current = state.currentCall;
+    if (current == null) return;
+    final callId = current.id;
 
-    await initRenderers();
-    await _webRtc.initLocalStream(localRenderer, isVideo: state.currentCall!.hasVideo);
+    try {
+      await initRenderers();
+      await _webRtc.initLocalStream(localRenderer, isVideo: current.hasVideo);
 
-    // Setup WebRTC and create answer
-    await _setupWebRtc(callId, isCaller: false);
-    
-    // Set remote description from offer
-    if (state.currentCall!.offer != null) {
-      final answer = await _webRtc.createAnswer(state.currentCall!.offer!);
+      // Setup WebRTC and create answer
+      await _setupWebRtc(callId, isCaller: false);
+
+      // The offer is written a moment after the call document, so it may not
+      // have landed yet. Waiting for it beats the old behaviour, which quietly
+      // skipped answering and left both sides staring at a connecting screen.
+      final offer = current.offer ?? await _awaitOffer(callId);
+      if (offer == null) {
+        throw StateError('The caller never sent a connection offer.');
+      }
+
+      final answer = await _webRtc.createAnswer(offer);
       await _callRepo.setAnswer(callId, answer.toMap());
-    }
 
-    state = state.copyWith(isConnected: true);
-    _listenToActiveCall(callId, isCaller: false);
+      // `isConnected` is deliberately not set here. It now flips when media
+      // actually arrives (see _setupWebRtc), rather than the instant we send an
+      // answer — otherwise the UI claimed the call was connected while it was
+      // still negotiating, or forever if negotiation failed.
+      _listenToActiveCall(callId, isCaller: false);
+    } catch (e) {
+      await _cleanup();
+      state = CallState(error: 'Could not join the call.');
+      rethrow;
+    }
+  }
+
+  /// Waits for the caller's SDP offer to appear on the call document.
+  Future<Map<String, dynamic>?> _awaitOffer(String callId) async {
+    try {
+      final call = await _callRepo
+          .getCallStream(callId)
+          .firstWhere((c) => c?.offer != null)
+          .timeout(const Duration(seconds: 15));
+      return call?.offer;
+    } catch (_) {
+      return null;
+    }
   }
 
   // ── Hang up / Reject ──────────────────────────────────────────────────────
@@ -153,6 +258,7 @@ class CallNotifier extends StateNotifier<CallState> {
   }
 
   Future<void> _cleanup() async {
+    _ringTimeout?.cancel();
     _activeCallSub?.cancel();
     _candidateSub?.cancel();
     await _webRtc.hangUp(localRenderer, remoteRenderer);
@@ -172,7 +278,14 @@ class CallNotifier extends StateNotifier<CallState> {
         );
       },
       onAddStream: (stream) {
+        _ringTimeout?.cancel();
         state = state.copyWith(isConnected: true);
+      },
+      onConnected: () {
+        // Voice-only calls carry no video track, so onAddStream alone is a
+        // shaky signal for them. The peer connection state is authoritative.
+        _ringTimeout?.cancel();
+        if (!state.isConnected) state = state.copyWith(isConnected: true);
       },
     );
 
