@@ -67,6 +67,10 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
   /// without this the indicator would sit there until something else happened.
   Timer? _typingTicker;
 
+  /// Cached wallpaper, keyed by the raw settings string it was decoded from.
+  String? _wallpaperKey;
+  DecorationImage? _wallpaperImage;
+
   String get chatId => widget.chatId;
 
   @override
@@ -210,16 +214,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
       (_, next) => next.whenData(_onMessages),
     );
 
-    DecorationImage? bgImage;
-    if (settings.chatWallpaper.startsWith('image:')) {
-      try {
-        final base64Str = settings.chatWallpaper.substring(6);
-        bgImage = DecorationImage(
-          image: MemoryImage(base64Decode(base64Str)),
-          fit: BoxFit.cover,
-        );
-      } catch (_) {}
-    }
+    final bgImage = _wallpaperFor(settings.chatWallpaper);
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -423,6 +418,32 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
       // CallNotifier has already put a message in its state and torn the
       // attempt down; the call screen renders it. Nothing to add here.
     }
+  }
+
+  /// Decodes the chat wallpaper once and reuses it.
+  ///
+  /// This used to run on every build, and `MemoryImage` keys off the byte list
+  /// it was handed — so each rebuild produced a different key, evicting and
+  /// reloading the image. That is the flicker. Rebuilds are frequent here
+  /// (every incoming message, and the typing ticker), so the wallpaper was
+  /// being thrown away and decoded again several times a second.
+  DecorationImage? _wallpaperFor(String setting) {
+    if (setting == _wallpaperKey) return _wallpaperImage;
+
+    _wallpaperKey = setting;
+    _wallpaperImage = null;
+
+    if (setting.startsWith('image:')) {
+      try {
+        _wallpaperImage = DecorationImage(
+          image: MemoryImage(base64Decode(setting.substring(6))),
+          fit: BoxFit.cover,
+        );
+      } catch (_) {
+        // Corrupt wallpaper data: fall back to no image rather than crashing.
+      }
+    }
+    return _wallpaperImage;
   }
 
   /// Turns a raw exception into something a person can act on.

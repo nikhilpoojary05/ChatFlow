@@ -414,6 +414,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   @override
   Widget build(BuildContext context) {
     final uploadProgress = ref.watch(uploadProgressProvider);
+    final isUploading = ref.watch(isUploadingProvider);
 
     // The input bar previously hard-coded the light palette, so in dark mode it
     // rendered as a white slab with light-grey hint text at the bottom of a
@@ -446,8 +447,10 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
       mainAxisSize: MainAxisSize.min,
       children: [
         // ── Upload progress bar ────────────────────────────────────────────
-        if (uploadProgress != null)
+        if (isUploading || uploadProgress != null)
           LinearProgressIndicator(
+            // Null value renders the indeterminate sweep, which is honest:
+            // we know an upload is running but not how far along it is.
             value: uploadProgress,
             backgroundColor: theme.colorScheme.surface,
             valueColor:

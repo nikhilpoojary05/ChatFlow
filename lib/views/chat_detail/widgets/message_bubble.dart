@@ -289,9 +289,12 @@ class _TextContent extends StatelessWidget {
               Text(
                 message.text ?? '',
                 style: TextStyle(
+                  // Was onSurfaceLight — near-black text on a near-black
+                  // bubble in dark mode, which made received messages almost
+                  // invisible.
                   color: isOwn
                       ? Colors.white
-                      : AppTheme.onSurfaceLight,
+                      : AppTheme.otherBubbleText(context),
                   fontSize: 16,
                   height: 1.3,
                 ),

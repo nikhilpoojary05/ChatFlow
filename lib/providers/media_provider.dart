@@ -10,7 +10,13 @@ final storageRepositoryProvider = Provider<StorageRepository>((ref) {
 
 // ── Upload progress ────────────────────────────────────────────────────────
 
-/// Tracks the current upload progress (0.0–1.0), or null when idle.
+/// True while a media upload is in flight.
+///
+/// Byte-level progress is no longer reported (see StorageRepository._upload),
+/// so the bar is shown from this and left indeterminate.
+final isUploadingProvider = StateProvider<bool>((ref) => false);
+
+/// Tracks the current upload progress (0.0–1.0), or null when unknown.
 final uploadProgressProvider = StateProvider<double?>((ref) => null);
 
 // ── Media upload notifier ──────────────────────────────────────────────────
@@ -32,6 +38,7 @@ class MediaUploadNotifier extends AsyncNotifier<String?> {
     bool isVideo = false,
   }) async {
     state = const AsyncLoading();
+    ref.read(isUploadingProvider.notifier).state = true;
 
     final url = await AsyncValue.guard(() async {
       if (isVideo) {
@@ -55,6 +62,7 @@ class MediaUploadNotifier extends AsyncNotifier<String?> {
 
     // Clear progress indicator
     ref.read(uploadProgressProvider.notifier).state = null;
+    ref.read(isUploadingProvider.notifier).state = false;
 
     state = url;
     return url.valueOrNull;
@@ -66,6 +74,7 @@ class MediaUploadNotifier extends AsyncNotifier<String?> {
     required String filePath,
   }) async {
     state = const AsyncLoading();
+    ref.read(isUploadingProvider.notifier).state = true;
 
     final url = await AsyncValue.guard(() => _repo.uploadVoiceNote(
           chatId: chatId,
@@ -76,6 +85,7 @@ class MediaUploadNotifier extends AsyncNotifier<String?> {
         ));
 
     ref.read(uploadProgressProvider.notifier).state = null;
+    ref.read(isUploadingProvider.notifier).state = false;
     state = url;
     return url.valueOrNull;
   }

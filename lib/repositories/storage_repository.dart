@@ -44,7 +44,6 @@ class StorageRepository {
     required String fileName,
     required String resourceType,
     required String folder,
-    void Function(double)? onProgress,
   }) async {
     if (!CloudinaryConfig.isConfigured) {
       throw MediaUploadException(
@@ -58,37 +57,25 @@ class StorageRepository {
 
     final uri = CloudinaryConfig.uploadUri(resourceType);
 
-    final multipart = http.MultipartRequest('POST', uri)
+    final request = http.MultipartRequest('POST', uri)
       ..fields['upload_preset'] = CloudinaryConfig.uploadPreset
       ..fields['folder'] = folder
       ..files.add(http.MultipartFile.fromBytes('file', bytes,
           filename: fileName));
 
-    // MultipartRequest gives no progress signal, so the finalised body is piped
-    // through a StreamedRequest and counted on the way past. Without this the
-    // progress bar would sit at zero and jump to done, which on a slow phone
-    // upload looks indistinguishable from a hang.
-    final total = multipart.contentLength;
-    final streamed = http.StreamedRequest('POST', uri)
-      ..headers.addAll(multipart.headers)
-      ..contentLength = total;
-
-    var sent = 0;
-    multipart.finalize().listen(
-      (chunk) {
-        sent += chunk.length;
-        if (total > 0) onProgress?.call(sent / total);
-        streamed.sink.add(chunk);
-      },
-      onDone: streamed.sink.close,
-      onError: (Object e) => streamed.sink.addError(e),
-      cancelOnError: true,
-    );
-
+    // Sent as a plain MultipartRequest.
+    //
+    // A previous version re-piped the finalised body through a StreamedRequest
+    // so byte-level progress could be reported. It broke every upload — photos,
+    // video and voice notes alike — while the identical request from curl
+    // succeeded, so the fault was in the plumbing rather than in Cloudinary.
+    // A working upload is worth more than a precise progress bar, so the
+    // indicator is now indeterminate and the request is sent the boring way.
     final http.StreamedResponse response;
     try {
-      response = await _client.send(streamed);
+      response = await _client.send(request);
     } catch (e) {
+      debugPrint('[Cloudinary] Transport failure: $e');
       throw MediaUploadException(
           'Upload failed. Check your connection and try again.');
     }
@@ -173,7 +160,6 @@ class StorageRepository {
       fileName: '${_stamp()}.$extension',
       resourceType: 'image',
       folder: 'chat_media/$chatId',
-      onProgress: onProgress,
     );
   }
 
@@ -213,7 +199,6 @@ class StorageRepository {
       fileName: '${_stamp()}.mp4',
       resourceType: 'video',
       folder: 'chat_media/$chatId',
-      onProgress: onProgress,
     );
   }
 
@@ -232,7 +217,6 @@ class StorageRepository {
       fileName: '${_stamp()}.${ext.isEmpty ? 'm4a' : ext}',
       resourceType: 'video',
       folder: 'chat_media/$chatId',
-      onProgress: onProgress,
     );
   }
 }
