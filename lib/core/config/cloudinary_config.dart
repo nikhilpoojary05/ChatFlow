@@ -37,18 +37,18 @@ class CloudinaryConfig {
   /// Cloud name from the Cloudinary dashboard.
   static const String cloudName = String.fromEnvironment(
     'CLOUDINARY_CLOUD_NAME',
-    defaultValue: 'YOUR_CLOUD_NAME',
+    defaultValue: 'pq237yil',
   );
 
   /// Name of an **unsigned** upload preset.
   static const String uploadPreset = String.fromEnvironment(
     'CLOUDINARY_UPLOAD_PRESET',
-    defaultValue: 'YOUR_UPLOAD_PRESET',
+    defaultValue: 'chatflow_unsigned',
   );
 
   /// Whether real credentials have been supplied.
   static bool get isConfigured =>
-      cloudName != 'YOUR_CLOUD_NAME' && uploadPreset != 'YOUR_UPLOAD_PRESET';
+      cloudName.isNotEmpty && uploadPreset.isNotEmpty;
 
   /// Upload endpoint for a Cloudinary resource type (`image`, `video`, `raw`).
   static Uri uploadUri(String resourceType) => Uri.parse(
