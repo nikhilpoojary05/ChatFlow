@@ -14,11 +14,22 @@ class CallState {
   /// Set when setup fails, so the UI can say why instead of doing nothing.
   final String? error;
 
+  final bool isMuted;
+  final bool isSpeakerOn;
+  final bool isCameraOff;
+
+  /// When media started flowing, for the on-screen call timer.
+  final DateTime? connectedAt;
+
   CallState({
     this.currentCall,
     this.isIncoming = false,
     this.isConnected = false,
     this.error,
+    this.isMuted = false,
+    this.isSpeakerOn = false,
+    this.isCameraOff = false,
+    this.connectedAt,
   });
 
   /// True once we have a call but media has not started flowing yet.
@@ -29,12 +40,20 @@ class CallState {
     bool? isIncoming,
     bool? isConnected,
     String? error,
+    bool? isMuted,
+    bool? isSpeakerOn,
+    bool? isCameraOff,
+    DateTime? connectedAt,
   }) {
     return CallState(
       currentCall: currentCall ?? this.currentCall,
       isIncoming: isIncoming ?? this.isIncoming,
       isConnected: isConnected ?? this.isConnected,
       error: error,
+      isMuted: isMuted ?? this.isMuted,
+      isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
+      isCameraOff: isCameraOff ?? this.isCameraOff,
+      connectedAt: connectedAt ?? this.connectedAt,
     );
   }
 }
@@ -153,7 +172,12 @@ class CallNotifier extends StateNotifier<CallState> {
       calleeName: calleeName,
       hasVideo: hasVideo,
     );
-    state = CallState(currentCall: pending, isIncoming: false);
+    // Video starts on the loudspeaker; voice starts on the earpiece.
+    state = CallState(
+      currentCall: pending,
+      isIncoming: false,
+      isSpeakerOn: hasVideo,
+    );
 
     try {
       await initRenderers();
@@ -201,6 +225,7 @@ class CallNotifier extends StateNotifier<CallState> {
     try {
       await initRenderers();
       await _webRtc.initLocalStream(localRenderer, isVideo: current.hasVideo);
+      state = state.copyWith(isSpeakerOn: current.hasVideo);
 
       // Setup WebRTC and create answer
       await _setupWebRtc(callId, isCaller: false);
@@ -279,13 +304,13 @@ class CallNotifier extends StateNotifier<CallState> {
       },
       onAddStream: (stream) {
         _ringTimeout?.cancel();
-        state = state.copyWith(isConnected: true);
+        _markConnected();
       },
       onConnected: () {
         // Voice-only calls carry no video track, so onAddStream alone is a
         // shaky signal for them. The peer connection state is authoritative.
         _ringTimeout?.cancel();
-        if (!state.isConnected) state = state.copyWith(isConnected: true);
+        _markConnected();
       },
     );
 
@@ -320,10 +345,30 @@ class CallNotifier extends StateNotifier<CallState> {
     });
   }
 
+  void _markConnected() {
+    if (state.isConnected) return;
+    state = state.copyWith(isConnected: true, connectedAt: DateTime.now());
+  }
+
   // ── Media Controls ────────────────────────────────────────────────────────
 
-  void toggleMute() => _webRtc.toggleMute();
-  void toggleCamera() => _webRtc.toggleCamera();
+  void toggleMute() {
+    _webRtc.toggleMute();
+    state = state.copyWith(isMuted: !state.isMuted);
+  }
+
+  void toggleCamera() {
+    _webRtc.toggleCamera();
+    state = state.copyWith(isCameraOff: !state.isCameraOff);
+  }
+
+  /// Switches between the loudspeaker and the earpiece mid-call.
+  Future<void> toggleSpeaker() async {
+    final next = !state.isSpeakerOn;
+    await _webRtc.setSpeakerphone(next);
+    state = state.copyWith(isSpeakerOn: next);
+  }
+
   Future<void> switchCamera() => _webRtc.switchCamera();
 }
 

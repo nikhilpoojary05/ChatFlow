@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
@@ -124,10 +127,7 @@ class CallScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      callState.isConnected ? 'Connected' : 'Connecting...',
-                      style: const TextStyle(fontSize: 16, color: Colors.white70),
-                    ),
+                    _CallStatus(state: callState),
                   ],
                 ),
               ),
@@ -164,22 +164,46 @@ class CallScreen extends ConsumerWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
+                  // Each toggle now reflects its state. Previously they all
+                  // looked identical whether on or off, so there was no way to
+                  // tell whether you were muted.
                   _ControlButton(
-                    icon: Icons.mic_off_rounded,
-                    onTap: () => notifier.toggleMute(),
+                    icon: callState.isMuted
+                        ? Icons.mic_off_rounded
+                        : Icons.mic_rounded,
+                    isActive: callState.isMuted,
+                    label: callState.isMuted ? 'Unmute' : 'Mute',
+                    onTap: notifier.toggleMute,
                   ),
+                  _ControlButton(
+                    icon: callState.isSpeakerOn
+                        ? Icons.volume_up_rounded
+                        : Icons.phone_in_talk_rounded,
+                    isActive: callState.isSpeakerOn,
+                    label: callState.isSpeakerOn ? 'Speaker' : 'Earpiece',
+                    onTap: notifier.toggleSpeaker,
+                  ),
+                  if (isVideo) ...[
+                    _ControlButton(
+                      icon: callState.isCameraOff
+                          ? Icons.videocam_off_rounded
+                          : Icons.videocam_rounded,
+                      isActive: callState.isCameraOff,
+                      label: callState.isCameraOff ? 'Camera on' : 'Camera off',
+                      onTap: notifier.toggleCamera,
+                    ),
+                    _ControlButton(
+                      icon: Icons.cameraswitch_rounded,
+                      label: 'Flip',
+                      onTap: notifier.switchCamera,
+                    ),
+                  ],
                   _ControlButton(
                     icon: Icons.call_end_rounded,
                     color: Colors.red,
-                    onTap: () {
-                      notifier.hangUp();
-                    },
+                    label: 'End',
+                    onTap: notifier.hangUp,
                   ),
-                  if (isVideo)
-                    _ControlButton(
-                      icon: Icons.switch_camera_rounded,
-                      onTap: () => notifier.switchCamera(),
-                    ),
                 ],
               ),
             ),
@@ -190,29 +214,110 @@ class CallScreen extends ConsumerWidget {
   }
 }
 
+/// Ringing, connecting, or the running call duration.
+///
+/// Its own widget with its own ticker: the duration advances with the clock
+/// rather than with provider updates, and nothing else on this screen needs to
+/// rebuild once a second to show it.
+class _CallStatus extends StatefulWidget {
+  const _CallStatus({required this.state});
+
+  final CallState state;
+
+  @override
+  State<_CallStatus> createState() => _CallStatusState();
+}
+
+class _CallStatusState extends State<_CallStatus> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      _statusLine(widget.state),
+      style: const TextStyle(
+        fontSize: 16,
+        color: Colors.white70,
+        fontFeatures: [FontFeature.tabularFigures()],
+      ),
+    );
+  }
+}
+
+String _statusLine(CallState state) {
+  if (!state.isConnected) {
+    return state.isIncoming ? 'Connecting...' : 'Ringing...';
+  }
+
+  final since = state.connectedAt;
+  if (since == null) return 'Connected';
+
+  final elapsed = DateTime.now().difference(since);
+  final minutes = elapsed.inMinutes.toString().padLeft(2, '0');
+  final seconds = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
+  return '$minutes:$seconds';
+}
+
 class _ControlButton extends StatelessWidget {
   const _ControlButton({
     required this.icon,
     this.color = Colors.white24,
     required this.onTap,
+    this.isActive = false,
+    this.label,
   });
 
   final IconData icon;
   final Color color;
   final VoidCallback onTap;
 
+  /// Filled rather than translucent, so an engaged toggle is obvious.
+  final bool isActive;
+  final String? label;
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        width: 64,
-        height: 64,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: Colors.white, size: 28),
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 58,
+            height: 58,
+            decoration: BoxDecoration(
+              color: isActive ? Colors.white : color,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              icon,
+              color: isActive ? Colors.black87 : Colors.white,
+              size: 26,
+            ),
+          ),
+          if (label != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              label!,
+              style: const TextStyle(color: Colors.white70, fontSize: 11),
+            ),
+          ],
+        ],
       ),
     );
   }

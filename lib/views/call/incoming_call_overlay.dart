@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:real_time_chat/core/router/app_router.dart';
 import 'package:real_time_chat/core/theme/app_theme.dart';
 import 'package:real_time_chat/providers/call_provider.dart';
 
@@ -75,9 +75,24 @@ class IncomingCallOverlay extends ConsumerWidget {
                           color: Colors.green,
                           label: 'Accept',
                           onTap: () async {
-                            await ref.read(callProvider.notifier).answerCall();
-                            if (context.mounted) {
-                              context.push('/call');
+                            // Navigate through the router directly rather than
+                            // through this context. The overlay is mounted in
+                            // MaterialApp.router's `builder`, which sits above
+                            // the Navigator, so GoRouter is not in scope here
+                            // and `context.push` throws — which is why
+                            // answering a call never opened the call screen,
+                            // leaving the person who answered with no way to
+                            // hang up.
+                            final router = ref.read(routerProvider);
+                            try {
+                              await ref
+                                  .read(callProvider.notifier)
+                                  .answerCall();
+                              router.push('/call');
+                            } catch (_) {
+                              // answerCall has already reported the failure in
+                              // its own state; the call screen renders it.
+                              router.push('/call');
                             }
                           },
                         ),

@@ -220,6 +220,15 @@ class WebRtcService {
     }
   }
 
+  /// Routes audio to the loudspeaker or back to the earpiece.
+  Future<void> setSpeakerphone(bool enabled) async {
+    try {
+      await Helper.setSpeakerphoneOn(enabled);
+    } catch (e) {
+      debugPrint('[WebRTC] Could not change the audio route: $e');
+    }
+  }
+
   /// Switch between front and back cameras
   Future<void> switchCamera() async {
     if (localStream != null) {
