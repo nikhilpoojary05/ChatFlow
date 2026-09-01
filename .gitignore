@@ -61,3 +61,7 @@ windows/x64/
 android/key.properties
 **/*.jks
 **/*.keystore
+
+# Stray config wrangler writes if it is run from the repo root instead of worker/
+/wrangler.jsonc
+/package-lock.json
