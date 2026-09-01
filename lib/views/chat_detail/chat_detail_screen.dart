@@ -396,18 +396,13 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     );
   }
 
-  /// Opens the call screen, then starts the call.
-  ///
-  /// Navigating first matters: acquiring the camera and microphone prompts for
-  /// permissions and can fail, and the old flow awaited all of that *before*
-  /// routing — so denying permission (or having no camera) left the user on the
-  /// chat screen with no indication that anything had happened at all.
+  /// Starts a call. The call UI appears by itself once state carries one.
   Future<void> _placeCall(CachedChatModel chat, {required bool hasVideo}) async {
     final me = ref.read(currentUserProvider).valueOrNull;
     if (me == null) return;
 
-    context.push('/call');
-
+    // No navigation needed: IncomingCallOverlay renders the call screen as
+    // soon as there is a call in state, from anywhere in the app.
     try {
       await ref.read(callProvider.notifier).startCall(
             chat.otherUserId,

@@ -67,11 +67,7 @@ class WebRtcService {
 
     // A video call is held away from the ear, so it needs the loudspeaker.
     // Voice calls keep the earpiece, which is where people expect them.
-    try {
-      await Helper.setSpeakerphoneOn(isVideo);
-    } catch (e) {
-      debugPrint('[WebRTC] Could not set the audio route: $e');
-    }
+    await setSpeakerphone(isVideo);
   }
 
   /// Create a peer connection and add local tracks
@@ -230,7 +226,30 @@ class WebRtcService {
   }
 
   /// Routes audio to the loudspeaker or back to the earpiece.
+  ///
+  /// `setSpeakerphoneOn(false)` on its own is not enough on Android. Unless the
+  /// audio session is in communication mode the platform keeps playback on the
+  /// media stream, which always comes out of the loudspeaker — so a voice call
+  /// stayed on speaker no matter what this was set to. Putting the session in
+  /// communication mode first is what makes the earpiece available at all.
   Future<void> setSpeakerphone(bool enabled) async {
+    try {
+      await Helper.setAndroidAudioConfiguration(
+        AndroidAudioConfiguration(
+          manageAudioFocus: true,
+          androidAudioMode: AndroidAudioMode.inCommunication,
+          androidAudioFocusMode: AndroidAudioFocusMode.gain,
+          androidAudioStreamType: AndroidAudioStreamType.voiceCall,
+          androidAudioAttributesUsageType:
+              AndroidAudioAttributesUsageType.voiceCommunication,
+          androidAudioAttributesContentType:
+              AndroidAudioAttributesContentType.speech,
+        ),
+      );
+    } catch (e) {
+      debugPrint('[WebRTC] Could not set the audio mode: $e');
+    }
+
     try {
       await Helper.setSpeakerphoneOn(enabled);
     } catch (e) {

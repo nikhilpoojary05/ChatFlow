@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:real_time_chat/core/router/app_router.dart';
+import 'package:real_time_chat/views/call/call_screen.dart';
 import 'package:real_time_chat/core/theme/app_theme.dart';
 import 'package:real_time_chat/providers/call_provider.dart';
 
@@ -13,11 +13,24 @@ class IncomingCallOverlay extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final callState = ref.watch(callProvider);
+    final hasCall = callState.currentCall != null;
+    final isRingingIn = hasCall && callState.isIncoming && !callState.isConnected;
 
     return Stack(
       children: [
         child,
-        if (callState.isIncoming && callState.currentCall != null && !callState.isConnected)
+
+        // An active call is drawn here rather than pushed as a route.
+        //
+        // This overlay wraps the whole app, above the Navigator — which is why
+        // pushing '/call' from it never worked, and why the call screen could
+        // end up buried under this one. Rendering it in the same place the
+        // ringing UI lives removes the ordering problem altogether: exactly one
+        // of the two is on screen, decided by state.
+        if (hasCall && !isRingingIn)
+          const Positioned.fill(child: CallScreen()),
+
+        if (isRingingIn)
           Positioned.fill(
             child: Material(
               color: Colors.black.withValues(alpha: 0.9),
@@ -74,26 +87,10 @@ class IncomingCallOverlay extends ConsumerWidget {
                           icon: callState.currentCall!.hasVideo ? Icons.videocam : Icons.call,
                           color: Colors.green,
                           label: 'Accept',
-                          onTap: () async {
-                            // Navigate through the router directly rather than
-                            // through this context. The overlay is mounted in
-                            // MaterialApp.router's `builder`, which sits above
-                            // the Navigator, so GoRouter is not in scope here
-                            // and `context.push` throws — which is why
-                            // answering a call never opened the call screen,
-                            // leaving the person who answered with no way to
-                            // hang up.
-                            final router = ref.read(routerProvider);
-                            try {
-                              await ref
-                                  .read(callProvider.notifier)
-                                  .answerCall();
-                              router.push('/call');
-                            } catch (_) {
-                              // answerCall has already reported the failure in
-                              // its own state; the call screen renders it.
-                              router.push('/call');
-                            }
+                          onTap: () {
+                            // No navigation: answering flips the state, and the
+                            // call UI above takes over.
+                            ref.read(callProvider.notifier).answerCall();
                           },
                         ),
                       ],

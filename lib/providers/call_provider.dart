@@ -257,9 +257,19 @@ class CallNotifier extends StateNotifier<CallState> {
 
     await CallRingerService.stop();
 
+    // Stop presenting this as an incoming call the moment it is accepted.
+    // Leaving the flag set kept the ringing overlay stacked on top of the call
+    // screen until media started flowing, so the person who answered saw the
+    // Accept/Decline buttons instead of their call.
+    state = state.copyWith(isIncoming: false);
+
     try {
       await initRenderers();
       await _webRtc.initLocalStream(localRenderer, isVideo: current.hasVideo);
+
+      // Apply the route explicitly rather than trusting the value set while
+      // acquiring the microphone.
+      await _webRtc.setSpeakerphone(current.hasVideo);
       state = state.copyWith(isSpeakerOn: current.hasVideo);
 
       // Setup WebRTC and create answer

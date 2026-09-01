@@ -4,7 +4,6 @@ import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:real_time_chat/core/theme/app_theme.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:real_time_chat/providers/auth_provider.dart';
@@ -18,14 +17,8 @@ class CallScreen extends ConsumerWidget {
     final callState = ref.watch(callProvider);
     final notifier = ref.read(callProvider.notifier);
 
-    // If call ended unexpectedly, pop
-    ref.listen(callProvider, (previous, next) {
-      if (previous?.currentCall != null && next.currentCall == null) {
-        if (context.canPop()) {
-          context.pop();
-        }
-      }
-    });
+    // Nothing to pop: this is rendered by IncomingCallOverlay rather than
+    // pushed as a route, so clearing the call state removes it on its own.
 
     if (callState.error != null) {
       return Scaffold(
@@ -47,8 +40,7 @@ class CallScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 24),
                   TextButton(
-                    onPressed: () =>
-                        context.canPop() ? context.pop() : context.go('/chats'),
+                    onPressed: () => ref.read(callProvider.notifier).hangUp(),
                     child: const Text('Close'),
                   ),
                 ],
