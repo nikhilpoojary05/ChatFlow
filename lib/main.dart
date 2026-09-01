@@ -180,6 +180,8 @@ class ChatFlowApp extends ConsumerWidget {
       ref.watch(notificationInitProvider);
       // Keeps online/lastSeen current for the signed-in user.
       ref.watch(presenceProvider);
+      // Keeps the FCM token current, which a reinstall always invalidates.
+      ref.watch(fcmRegistrationProvider);
     }
     final themeMode = ref.watch(themeProvider);
 

@@ -209,7 +209,13 @@ class AuthRepository {
         await _firestore
             .collection(AppConstants.usersCollection)
             .doc(uid)
-            .update({'isOnline': false, 'lastSeen': Timestamp.now()});
+            .update({
+          'isOnline': false,
+          'lastSeen': Timestamp.now(),
+          // Drop the push token too. Leaving it behind would keep delivering
+          // this account's messages to a device nobody is signed in on.
+          AppConstants.fieldFcmToken: FieldValue.delete(),
+        });
       } catch (_) {
         // Presence is not worth blocking sign-out over.
       }
