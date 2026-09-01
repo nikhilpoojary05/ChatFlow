@@ -92,13 +92,44 @@ flutter run
 
 ---
 
+## Media storage (Cloudinary)
+
+Photos, video and voice notes are hosted on Cloudinary rather than Firebase
+Storage, because enabling Storage on a recently created Firebase project
+requires the Blaze plan.
+
+Set it up once:
+
+1. Create a free account at https://cloudinary.com and copy the **Cloud name**.
+2. Settings → Upload → Upload presets → *Add upload preset*, with Signing Mode
+   set to **Unsigned**.
+3. On that preset set max file size 50 MB and restrict the allowed formats to
+   `jpg, jpeg, png, gif, webp, mp4, mov, m4a, aac`. Because unsigned uploads
+   carry no secret, these restrictions are what limit abuse.
+
+Pass the values at build time:
+
+```bash
+flutter build apk --release --split-per-abi --dart-define=CLOUDINARY_CLOUD_NAME=your_cloud --dart-define=CLOUDINARY_UPLOAD_PRESET=your_preset
+```
+
+Without them the app runs normally and only media uploads fail, with a message
+saying they are not configured.
+
+**Delivery URLs are public.** They are long and effectively unguessable, but
+unlike the Firebase Storage rules they are not access-controlled — anyone given
+a media link can open it without being in the conversation. `storage.rules` is
+kept in the repo in case you later migrate back to Firebase Storage.
+
+---
+
 ## Deploying Backend Config
 
 Security rules and composite indexes are **not** deployed by `flutter build`.
 Ship them explicitly whenever they change:
 
 ```bash
-firebase deploy --only firestore:rules,firestore:indexes,storage,functions
+firebase deploy --only firestore:rules,firestore:indexes,functions
 ```
 
 Add `--dry-run` to validate rules without publishing them.
@@ -195,5 +226,5 @@ ECDH. The private key lives only in platform secure storage, so:
 | minSdk error | android/app/build.gradle minSdk must be >= 23 |
 | "The query requires an index" | Deploy `firestore.indexes.json` (see above) |
 | Calls never connect | Deploy `firestore.rules` — the `calls/` collection needs an explicit rule, or Firestore default-denies all signalling |
-| Media upload fails | Enable Firebase Storage in the console, then deploy `storage.rules` |
+| Media upload fails | Set the Cloudinary --dart-define values (see above) |
 | Notification body is gibberish | Redeploy `functions/` — encrypted messages must not be pushed verbatim |
