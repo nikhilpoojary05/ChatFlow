@@ -11,9 +11,9 @@ class ChatListShimmer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Shimmer.fromColors(
-      baseColor: Theme.of(context).brightness == Brightness.dark 
-          ? AppTheme.borderDark 
-          : AppTheme.borderLight,
+      baseColor: Theme.of(context).brightness == Brightness.dark
+          ? AppTheme.borderDark
+          : AppTheme.border(context),
       highlightColor: Theme.of(context).colorScheme.surface,
       child: ListView.separated(
         itemCount: itemCount,
@@ -101,7 +101,7 @@ class AppLoadingIndicator extends StatelessWidget {
     if (label == null) {
       return const ChatListShimmer();
     }
-    
+
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,

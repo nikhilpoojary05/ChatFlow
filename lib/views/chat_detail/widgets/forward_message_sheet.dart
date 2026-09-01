@@ -19,8 +19,8 @@ class ForwardMessageSheet extends ConsumerWidget {
     final currentUser = ref.watch(currentUserProvider).valueOrNull;
 
     return Container(
-      decoration: const BoxDecoration(
-        color: AppTheme.surfaceLight,
+      decoration: BoxDecoration(
+        color: AppTheme.surface(context),
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: const EdgeInsets.only(top: 24, bottom: 24),
@@ -31,7 +31,7 @@ class ForwardMessageSheet extends ConsumerWidget {
             'Forward to...',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.onSurfaceLight,
+                  color: AppTheme.onSurface(context),
                 ),
           ),
           const SizedBox(height: 16),
@@ -51,8 +51,8 @@ class ForwardMessageSheet extends ConsumerWidget {
               error: (e, _) => Center(child: Text('Error: $e')),
               data: (chats) {
                 if (chats.isEmpty) {
-                  return const Center(
-                    child: Text('No active chats to forward to.', style: TextStyle(color: AppTheme.onSurfaceMutedLight)),
+                  return Center(
+                    child: Text('No active chats to forward to.', style: TextStyle(color: AppTheme.onSurfaceMuted(context))),
                   );
                 }
                 return _ForwardChatList(
@@ -129,9 +129,9 @@ class _ForwardChatList extends ConsumerWidget {
           ),
           title: Text(
             chat.otherUserName,
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.w600,
-              color: AppTheme.onSurfaceLight,
+              color: AppTheme.onSurface(context),
             ),
           ),
           trailing: IconButton(

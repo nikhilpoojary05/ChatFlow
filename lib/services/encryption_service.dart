@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 
 /// Handles E2EE key generation, secure local storage, and message encryption/decryption.
 class EncryptionService {
@@ -50,18 +51,32 @@ class EncryptionService {
     final cached = _sharedSecretCache[cacheKey];
     if (cached != null) return cached;
 
-    final ourKeyPair = await _getLocalKeyPair(currentUserId);
-    if (ourKeyPair == null) return null;
+    // Any failure here means "no shared secret available", which callers
+    // already handle: encryptMessage returns null and the message is sent
+    // unencrypted, exactly as when the peer has never published a key.
+    //
+    // This used to throw straight out of sendMessage. Platform key stores are
+    // the flakiest dependency in the app — a device where secure storage is
+    // unavailable could not send messages at all, with no indication why.
+    // Refusing to deliver someone's message is worse than delivering it with
+    // transport encryption only.
+    try {
+      final ourKeyPair = await _getLocalKeyPair(currentUserId);
+      if (ourKeyPair == null) return null;
 
-    final peerPublicKey = await getPublicKey(peerId);
-    if (peerPublicKey == null) return null;
+      final peerPublicKey = await getPublicKey(peerId);
+      if (peerPublicKey == null) return null;
 
-    final secret = await _keyExchangeAlgorithm.sharedSecretKey(
-      keyPair: ourKeyPair,
-      remotePublicKey: peerPublicKey,
-    );
-    _sharedSecretCache[cacheKey] = secret;
-    return secret;
+      final secret = await _keyExchangeAlgorithm.sharedSecretKey(
+        keyPair: ourKeyPair,
+        remotePublicKey: peerPublicKey,
+      );
+      _sharedSecretCache[cacheKey] = secret;
+      return secret;
+    } catch (e) {
+      debugPrint('[E2EE] Key exchange unavailable ($e); sending unencrypted.');
+      return null;
+    }
   }
 
   /// Generates a new X25519 key pair, stores the private key locally,

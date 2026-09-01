@@ -17,7 +17,7 @@ class ProfileScreen extends ConsumerWidget {
     final isLoading = profileState is AsyncLoading;
 
     final name = currentUser?.displayName ?? 'User';
-    final username = currentUser?.username ?? 'unknown'; 
+    final username = currentUser?.username ?? 'unknown';
     final about = currentUser?.about ?? 'Available';
 
     // Listen to profile controller for errors
@@ -36,13 +36,13 @@ class ProfileScreen extends ConsumerWidget {
     );
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.background(context),
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
           onPressed: () => context.pop(),
         ),
       ),
@@ -64,14 +64,14 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ),
           ),
-          
+
           // ── Content ────────────────────────────────────────────────────────
           SafeArea(
             bottom: false,
             child: Column(
               children: [
                 const SizedBox(height: 20),
-                
+
                 // ── Interactive Avatar ───────────────────────────────────────
                 Center(
                   child: GestureDetector(
@@ -93,7 +93,7 @@ class ProfileScreen extends ConsumerWidget {
                             radius: 65,
                           ),
                         ),
-                        
+
                         // Edit Badge
                         Positioned(
                           bottom: 4,
@@ -101,13 +101,13 @@ class ProfileScreen extends ConsumerWidget {
                           child: Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: AppTheme.surfaceLight,
+                              color: AppTheme.surface(context),
                               shape: BoxShape.circle,
                               boxShadow: [
                                 BoxShadow(
                                   color: Colors.black.withValues(alpha: 0.15),
                                   blurRadius: 10,
-                                  offset: const Offset(0, 4),
+                                  offset: Offset(0, 4),
                                 )
                               ],
                             ),
@@ -115,7 +115,7 @@ class ProfileScreen extends ConsumerWidget {
                                 color: AppTheme.primaryColor, size: 20),
                           ),
                         ),
-                        
+
                         // Loading Overlay
                         if (isLoading)
                           Positioned.fill(
@@ -136,9 +136,9 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                
+
                 const SizedBox(height: 16),
-                
+
                 // ── Header Text ─────────────────────────────────────────────
                 Text(
                   name,
@@ -154,21 +154,21 @@ class ProfileScreen extends ConsumerWidget {
                     color: Colors.white.withValues(alpha: 0.8),
                   ),
                 ),
-                
+
                 const SizedBox(height: 32),
-                
+
                 // ── Settings Card ───────────────────────────────────────────
                 Expanded(
                   child: Container(
-                    decoration: const BoxDecoration(
-                      color: AppTheme.surfaceLight,
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface(context),
                       borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
                     ),
                     child: ListView(
                       padding: const EdgeInsets.symmetric(vertical: 24),
                       children: [
                         _buildSectionHeader(context, 'Profile Details'),
-                        
+
                         _buildProfileTile(
                           context,
                           icon: Icons.person_outline_rounded,
@@ -176,12 +176,12 @@ class ProfileScreen extends ConsumerWidget {
                           subtitle: name,
                           onTap: isLoading ? null : () => _showEditNameDialog(context, ref, name),
                         ),
-                        
-                        const Padding(
+
+                        Padding(
                           padding: EdgeInsets.symmetric(horizontal: 32),
-                          child: Divider(color: AppTheme.borderLight, height: 1),
+                          child: Divider(color: AppTheme.border(context), height: 1),
                         ),
-                        
+
                         _buildProfileTile(
                           context,
                           icon: Icons.alternate_email_rounded,
@@ -189,12 +189,12 @@ class ProfileScreen extends ConsumerWidget {
                           subtitle: username,
                           onTap: isLoading ? null : () => _showEditUsernameDialog(context, ref, username),
                         ),
-                        
-                        const Padding(
+
+                        Padding(
                           padding: EdgeInsets.symmetric(horizontal: 32),
-                          child: Divider(color: AppTheme.borderLight, height: 1),
+                          child: Divider(color: AppTheme.border(context), height: 1),
                         ),
-                        
+
                         _buildProfileTile(
                           context,
                           icon: Icons.info_outline_rounded,
@@ -202,12 +202,12 @@ class ProfileScreen extends ConsumerWidget {
                           subtitle: about,
                           onTap: isLoading ? null : () => _showEditAboutDialog(context, ref, about),
                         ),
-                        
-                        const Padding(
+
+                        Padding(
                           padding: EdgeInsets.symmetric(horizontal: 32),
-                          child: Divider(color: AppTheme.borderLight, height: 1),
+                          child: Divider(color: AppTheme.border(context), height: 1),
                         ),
-                        
+
                         _buildProfileTile(
                           context,
                           icon: Icons.tag_rounded,
@@ -229,42 +229,42 @@ class ProfileScreen extends ConsumerWidget {
 
   void _showEditNameDialog(BuildContext context, WidgetRef ref, String currentName) {
     final controller = TextEditingController(text: currentName);
-    
+
     showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: AppTheme.surfaceLight,
+          backgroundColor: AppTheme.surface(context),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           title: Text(
             'Edit Name',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.bold,
-              color: AppTheme.onSurfaceLight,
+              color: AppTheme.onSurface(context),
             ),
           ),
           content: TextField(
             controller: controller,
             autofocus: true,
-            style: const TextStyle(color: AppTheme.onSurfaceLight),
+            style: TextStyle(color: AppTheme.onSurface(context)),
             decoration: InputDecoration(
               hintText: 'Enter your name',
               filled: true,
-              fillColor: AppTheme.backgroundLight,
+              fillColor: AppTheme.background(context),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppTheme.primaryColor, width: 2),
+                borderSide: BorderSide(color: AppTheme.primaryColor, width: 2),
               ),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel', style: TextStyle(color: AppTheme.onSurfaceMutedLight)),
+              child: Text('Cancel', style: TextStyle(color: AppTheme.onSurfaceMuted(context))),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -287,43 +287,43 @@ class ProfileScreen extends ConsumerWidget {
 
   void _showEditUsernameDialog(BuildContext context, WidgetRef ref, String currentUsername) {
     final controller = TextEditingController(text: currentUsername);
-    
+
     showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: AppTheme.surfaceLight,
+          backgroundColor: AppTheme.surface(context),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           title: Text(
             'Edit Username',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.bold,
-              color: AppTheme.onSurfaceLight,
+              color: AppTheme.onSurface(context),
             ),
           ),
           content: TextField(
             controller: controller,
             autofocus: true,
-            style: const TextStyle(color: AppTheme.onSurfaceLight),
+            style: TextStyle(color: AppTheme.onSurface(context)),
             decoration: InputDecoration(
               hintText: 'Enter new username',
               prefixText: '@',
               filled: true,
-              fillColor: AppTheme.backgroundLight,
+              fillColor: AppTheme.background(context),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppTheme.primaryColor, width: 2),
+                borderSide: BorderSide(color: AppTheme.primaryColor, width: 2),
               ),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel', style: TextStyle(color: AppTheme.onSurfaceMutedLight)),
+              child: Text('Cancel', style: TextStyle(color: AppTheme.onSurfaceMuted(context))),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -357,42 +357,42 @@ class ProfileScreen extends ConsumerWidget {
 
   void _showEditAboutDialog(BuildContext context, WidgetRef ref, String currentAbout) {
     final controller = TextEditingController(text: currentAbout);
-    
+
     showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: AppTheme.surfaceLight,
+          backgroundColor: AppTheme.surface(context),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           title: Text(
             'Edit About',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.bold,
-              color: AppTheme.onSurfaceLight,
+              color: AppTheme.onSurface(context),
             ),
           ),
           content: TextField(
             controller: controller,
             autofocus: true,
-            style: const TextStyle(color: AppTheme.onSurfaceLight),
+            style: TextStyle(color: AppTheme.onSurface(context)),
             decoration: InputDecoration(
               hintText: 'E.g. Available, At work',
               filled: true,
-              fillColor: AppTheme.backgroundLight,
+              fillColor: AppTheme.background(context),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppTheme.primaryColor, width: 2),
+                borderSide: BorderSide(color: AppTheme.primaryColor, width: 2),
               ),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel', style: TextStyle(color: AppTheme.onSurfaceMutedLight)),
+              child: Text('Cancel', style: TextStyle(color: AppTheme.onSurfaceMuted(context))),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -419,7 +419,7 @@ class ProfileScreen extends ConsumerWidget {
       child: Text(
         title.toUpperCase(),
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: AppTheme.onSurfaceMutedLight,
+              color: AppTheme.onSurfaceMuted(context),
               fontWeight: FontWeight.w800,
               letterSpacing: 1.2,
             ),
@@ -451,7 +451,7 @@ class ProfileScreen extends ConsumerWidget {
                 ),
                 child: Icon(icon, color: AppTheme.primaryColor, size: 22),
               ),
-              const SizedBox(width: 16),
+              SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -459,15 +459,15 @@ class ProfileScreen extends ConsumerWidget {
                     Text(
                       title,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppTheme.onSurfaceMutedLight,
+                        color: AppTheme.onSurfaceMuted(context),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    SizedBox(height: 4),
                     Text(
                       subtitle,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: AppTheme.onSurfaceLight,
+                        color: AppTheme.onSurface(context),
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -478,7 +478,7 @@ class ProfileScreen extends ConsumerWidget {
                 Icon(
                   Icons.edit_rounded,
                   size: 20,
-                  color: AppTheme.onSurfaceMutedLight.withValues(alpha: 0.5),
+                  color: AppTheme.onSurfaceMuted(context).withValues(alpha: 0.5),
                 ),
             ],
           ),

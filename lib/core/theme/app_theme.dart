@@ -40,6 +40,40 @@ class AppTheme {
   static const Color otherBubbleTextLight = Colors.black;
   static const Color otherBubbleTextDark = Colors.white;
 
+  // ── Brightness-aware accessors ────────────────────────────────────────────
+  //
+  // The palette above is split into explicit *Light and *Dark constants, and
+  // most of the UI reached for the Light ones directly. That renders white
+  // bubbles, white sheets and near-black text on a black background whenever
+  // the device is in dark mode. Prefer these helpers over the raw constants
+  // anywhere a BuildContext is available.
+
+  static bool isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  static Color background(BuildContext context) =>
+      isDark(context) ? backgroundDark : backgroundLight;
+
+  static Color surface(BuildContext context) =>
+      isDark(context) ? surfaceDark : surfaceLight;
+
+  static Color onSurface(BuildContext context) =>
+      isDark(context) ? onSurfaceDark : onSurfaceLight;
+
+  static Color onSurfaceMuted(BuildContext context) =>
+      isDark(context) ? onSurfaceMutedDark : onSurfaceMutedLight;
+
+  static Color border(BuildContext context) =>
+      isDark(context) ? borderDark : borderLight;
+
+  /// Bubble fill for messages received from the other party.
+  static Color otherBubble(BuildContext context) =>
+      isDark(context) ? otherBubbleDark : otherBubbleLight;
+
+  /// Text colour inside [otherBubble].
+  static Color otherBubbleText(BuildContext context) =>
+      isDark(context) ? otherBubbleTextDark : otherBubbleTextLight;
+
   // ── Gradients ─────────────────────────────────────────────────────────────
   static const LinearGradient primaryGradient = LinearGradient(
     colors: [Color(0xFF007AFF), Color(0xFF00C6FF)],

@@ -33,8 +33,8 @@ class MediaPreviewWidget extends StatelessWidget {
             placeholder: (context, url) => Container(
               width: 220,
               height: 220,
-              color: AppTheme.borderLight,
-              child: const Center(
+              color: AppTheme.border(context),
+              child: Center(
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   color: AppTheme.primaryColor,
@@ -44,10 +44,10 @@ class MediaPreviewWidget extends StatelessWidget {
             errorWidget: (context, url, error) => Container(
               width: 220,
               height: 220,
-              color: AppTheme.borderLight,
-              child: const Icon(
+              color: AppTheme.border(context),
+              child: Icon(
                 Icons.broken_image_rounded,
-                color: AppTheme.onSurfaceMutedLight,
+                color: AppTheme.onSurfaceMuted(context),
                 size: 48,
               ),
             ),

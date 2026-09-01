@@ -50,7 +50,7 @@ class MessageBubble extends StatelessWidget {
             ),
             decoration: BoxDecoration(
               gradient: isOwn ? AppTheme.primaryGradient : null,
-              color: isOwn ? null : AppTheme.surfaceLight,
+              color: isOwn ? null : AppTheme.otherBubble(context),
               borderRadius: BorderRadius.only(
                 topLeft: const Radius.circular(16),
                 topRight: const Radius.circular(16),
@@ -210,14 +210,14 @@ class _DeletedContent extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.block_rounded, size: 16, color: isOwn ? Colors.white54 : AppTheme.onSurfaceMutedLight),
+          Icon(Icons.block_rounded, size: 16, color: isOwn ? Colors.white54 : AppTheme.onSurfaceMuted(context)),
           const SizedBox(width: 8),
           Text(
             'This message was deleted',
             style: TextStyle(
               fontSize: 14,
               fontStyle: FontStyle.italic,
-              color: isOwn ? Colors.white54 : AppTheme.onSurfaceMutedLight,
+              color: isOwn ? Colors.white54 : AppTheme.onSurfaceMuted(context),
             ),
           ),
         ],
@@ -254,9 +254,9 @@ class _TextContent extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.forward_rounded, size: 12, color: isOwn ? Colors.white70 : AppTheme.onSurfaceMutedLight),
+                  Icon(Icons.forward_rounded, size: 12, color: isOwn ? Colors.white70 : AppTheme.onSurfaceMuted(context)),
                   const SizedBox(width: 4),
-                  Text('Forwarded', style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: isOwn ? Colors.white70 : AppTheme.onSurfaceMutedLight)),
+                  Text('Forwarded', style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: isOwn ? Colors.white70 : AppTheme.onSurfaceMuted(context))),
                 ],
               ),
             ),
@@ -265,7 +265,7 @@ class _TextContent extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 6),
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: isOwn ? Colors.white.withValues(alpha: 0.2) : AppTheme.borderLight,
+                color: isOwn ? Colors.white.withValues(alpha: 0.2) : AppTheme.border(context),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
@@ -274,7 +274,7 @@ class _TextContent extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 13,
-                  color: isOwn ? Colors.white : AppTheme.onSurfaceMutedLight,
+                  color: isOwn ? Colors.white : AppTheme.onSurfaceMuted(context),
                 ),
               ),
             ),
@@ -444,7 +444,7 @@ class _MessageMeta extends StatelessWidget {
                 ? Colors.white
                 : (isOwn
                     ? Colors.white.withValues(alpha: 0.9)
-                    : AppTheme.onSurfaceMutedLight),
+                    : AppTheme.onSurfaceMuted(context)),
           ),
         ),
         if (isOwn) ...[
@@ -499,9 +499,9 @@ class DateSeparator extends StatelessWidget {
           padding:
               const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
-            color: AppTheme.surfaceLight,
+            color: AppTheme.surface(context),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.borderLight),
+            border: Border.all(color: AppTheme.border(context)),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.02),
@@ -512,8 +512,8 @@ class DateSeparator extends StatelessWidget {
           ),
           child: Text(
             AppDateUtils.formatSectionDate(date),
-            style: const TextStyle(
-              color: AppTheme.onSurfaceMutedLight,
+            style: TextStyle(
+              color: AppTheme.onSurfaceMuted(context),
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),

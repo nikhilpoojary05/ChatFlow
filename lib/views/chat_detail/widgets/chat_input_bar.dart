@@ -137,14 +137,34 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
           TextSelection.collapsed(offset: _controller.text.length);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text("Message couldn't be sent. Tap send to retry."),
+          content: Text(_sendErrorMessage(e)),
           backgroundColor: AppTheme.errorColor,
           behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 6),
         ),
       );
     } finally {
       if (mounted) setState(() => _isSending = false);
     }
+  }
+
+  /// Explains *why* a send failed. A single generic string told the user
+  /// nothing and made remote reports impossible to act on.
+  static String _sendErrorMessage(Object error) {
+    final text = error.toString().toLowerCase();
+    if (text.contains('permission-denied') ||
+        text.contains('permission denied')) {
+      return "You can't send to this chat. If it's new, reopen it and try again.";
+    }
+    if (text.contains('unavailable') ||
+        text.contains('network') ||
+        text.contains('timeout')) {
+      return 'No connection. Your message will need resending.';
+    }
+    if (text.contains('unauthenticated')) {
+      return 'Your session expired. Sign in again to send.';
+    }
+    return "Message couldn't be sent. Tap send to retry.";
   }
 
   // ── Attach media ─────────────────────────────────────────────────────────

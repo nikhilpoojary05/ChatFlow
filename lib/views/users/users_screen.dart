@@ -54,15 +54,15 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     final currentUser = ref.watch(currentUserProvider).valueOrNull;
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.background(context),
       appBar: AppBar(
-        backgroundColor: AppTheme.backgroundLight,
+        backgroundColor: AppTheme.background(context),
         centerTitle: true,
         title: Text(
           'Add Contact',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.bold,
-                color: AppTheme.onSurfaceLight,
+                color: AppTheme.onSurface(context),
               ),
         ),
         leading: IconButton(
@@ -87,13 +87,13 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
               );
             },
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
         ],
       ),
       body: Container(
         margin: const EdgeInsets.only(top: 8),
-        decoration: const BoxDecoration(
-          color: AppTheme.surfaceLight,
+        decoration: BoxDecoration(
+          color: AppTheme.surface(context),
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: Padding(
@@ -105,10 +105,10 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                 'Search by Username',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.onSurfaceMutedLight,
+                      color: AppTheme.onSurfaceMuted(context),
                     ),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               TextField(
                 controller: _searchController,
                 keyboardType: TextInputType.text,
@@ -131,8 +131,8 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.person_off_rounded, size: 64, color: AppTheme.borderLight),
-                      const SizedBox(height: 16),
+                      Icon(Icons.person_off_rounded, size: 64, color: AppTheme.border(context)),
+                      SizedBox(height: 16),
                       Text(
                         'User not found',
                         style: Theme.of(context).textTheme.titleMedium,
@@ -140,7 +140,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                       const SizedBox(height: 8),
                       Text(
                         'Check the username and try again.',
-                        style: TextStyle(color: AppTheme.onSurfaceMutedLight),
+                        style: TextStyle(color: AppTheme.onSurfaceMuted(context)),
                       ),
                     ],
                   ),
@@ -150,7 +150,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                   Center(
                     child: Text(
                       'You cannot start a chat with yourself.',
-                      style: TextStyle(color: AppTheme.onSurfaceMutedLight),
+                      style: TextStyle(color: AppTheme.onSurfaceMuted(context)),
                     ),
                   ).animate().fadeIn()
                 else
@@ -178,7 +178,7 @@ class _UserTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppTheme.backgroundLight,
+      color: AppTheme.background(context),
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -210,7 +210,7 @@ class _UserTile extends StatelessWidget {
                 isOnline: user.isPresent,
                 radius: 26,
               ),
-              const SizedBox(width: 16),
+              SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -219,7 +219,7 @@ class _UserTile extends StatelessWidget {
                       user.displayName,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w600,
-                            color: AppTheme.onSurfaceLight,
+                            color: AppTheme.onSurface(context),
                           ),
                     ),
                     const SizedBox(height: 4),

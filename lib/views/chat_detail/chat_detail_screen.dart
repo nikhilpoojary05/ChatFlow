@@ -245,25 +245,49 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                 return const AppLoadingIndicator(
                     label: 'Loading messages...');
               },
+              // Sits on a solid card: the chat wallpaper used to show straight
+              // through this, which made the message unreadable.
               error: (e, _) => Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.error_outline,
-                        color: AppTheme.errorColor, size: 48),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Failed to load messages',
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: AppTheme.onSurfaceLight,
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 32),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 24, vertical: 20),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface(context),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppTheme.border(context)),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.error_outline,
+                          color: AppTheme.errorColor, size: 40),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Failed to load messages',
+                        textAlign: TextAlign.center,
+                        style:
+                            Theme.of(context).textTheme.bodyLarge?.copyWith(
+                                  color: AppTheme.onSurface(context),
+                                  fontWeight: FontWeight.w600,
+                                ),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: () => ref.invalidate(
-                          messagesStreamProvider(chatId)),
-                      child: const Text('Retry'),
-                    ),
-                  ],
+                      const SizedBox(height: 6),
+                      Text(
+                        _friendlyError(e),
+                        textAlign: TextAlign.center,
+                        style:
+                            Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: AppTheme.onSurfaceMuted(context),
+                                ),
+                      ),
+                      TextButton(
+                        onPressed: () =>
+                            ref.invalidate(messagesStreamProvider(chatId)),
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               data: (messages) {
@@ -385,6 +409,21 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
       // CallNotifier has already put a message in its state and torn the
       // attempt down; the call screen renders it. Nothing to add here.
     }
+  }
+
+  /// Turns a raw exception into something a person can act on.
+  static String _friendlyError(Object error) {
+    final text = error.toString().toLowerCase();
+    if (text.contains('permission-denied') || text.contains('permission denied')) {
+      return "You don't have access to this conversation.";
+    }
+    if (text.contains('unavailable') || text.contains('network')) {
+      return 'No connection. Check your internet and try again.';
+    }
+    if (text.contains('failed-precondition') || text.contains('index')) {
+      return 'The server is still preparing this chat. Try again shortly.';
+    }
+    return 'Something went wrong loading this conversation.';
   }
 
   /// Whether anyone other than the signed-in user is currently typing.
