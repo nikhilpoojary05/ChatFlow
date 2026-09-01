@@ -135,24 +135,49 @@ service cloud.firestore {
 
       // ── Messages subcollection ───────────────────────────────────────────
       match /messages/{messageId} {
+        function parentExists() {
+          return exists(/databases/$(database)/documents/chats/$(chatId));
+        }
+
         function parentChat() {
           return get(/databases/$(database)/documents/chats/$(chatId)).data;
         }
 
+        // A 1-on-1 chat id is the two participant UIDs sorted and joined with
+        // "_" (see ChatRepository.buildChatId), so membership of a chat that
+        // does not exist yet is still provable from the id alone.
+        function isImpliedByChatId() {
+          return request.auth.uid in chatId.split('_');
+        }
+
+        // The parent chat document is created by the same batch that writes the
+        // first message, and rules see pre-batch state — so on a brand-new
+        // conversation `get()` returns null and dereferencing it errors, which
+        // denied both reading and sending. Every new 1-on-1 chat was unusable:
+        // "Failed to load messages" plus a send that could never succeed.
+        // Fall back to the chat id when there is no document to consult yet.
+        // Group chats always have their document created up front, so they
+        // always take the participants branch.
+        function mayAccessChat() {
+          return isAuthenticated()
+                 && (parentExists()
+                       ? isChatParticipant(parentChat())
+                       : isImpliedByChatId());
+        }
+
         // Only participants of the parent chat can read messages.
-        allow read: if isAuthenticated() && isChatParticipant(parentChat());
+        allow read: if mayAccessChat();
 
         // Only the sender can create a message, and only inside a chat they
         // actually belong to.
-        allow create: if isAuthenticated()
-                      && request.auth.uid == request.resource.data.senderId
-                      && isChatParticipant(parentChat());
+        allow create: if mayAccessChat()
+                      && request.auth.uid == request.resource.data.senderId;
 
         // Participants may mark messages read/delivered and toggle reactions.
         // Only the original sender may retract their own message. Nobody can
         // rewrite the body of a message they did not send — previously any
         // participant could silently edit the other person's words.
-        allow update: if isChatParticipant(parentChat())
+        allow update: if mayAccessChat()
                       && request.resource.data.senderId == resource.data.senderId
                       && (
                            changedKeys().hasOnly(['status', 'reactions'])
