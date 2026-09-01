@@ -65,3 +65,6 @@ android/key.properties
 # Stray config wrangler writes if it is run from the repo root instead of worker/
 /wrangler.jsonc
 /package-lock.json
+
+# wrangler local state (contains your Cloudflare account id)
+worker/.wrangler/
