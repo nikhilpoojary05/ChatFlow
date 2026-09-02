@@ -46,34 +46,31 @@ class ProfileScreen extends ConsumerWidget {
           onPressed: () => context.pop(),
         ),
       ),
-      body: Stack(
+      // The gradient wraps the header rather than sitting behind it at a fixed
+      // height. It used to be a 280px Positioned with the avatar, name and
+      // username stacked on top — which came to roughly 280px on one device,
+      // so the name landed exactly on the seam between the gradient and the
+      // page. Status-bar height and the user's text-size setting both move
+      // that content, so no fixed number could have been right. Wrapping means
+      // the band is always exactly as tall as what it holds.
+      body: Column(
         children: [
-          // ── Gradient Backdrop ──────────────────────────────────────────────
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 280,
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [AppTheme.primaryColor, AppTheme.secondaryColor],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: AppTheme.headerGradient,
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(36)),
             ),
-          ),
+            child: SafeArea(
+              bottom: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Clears the transparent AppBar floating above.
+                  const SizedBox(height: kToolbarHeight),
 
-          // ── Content ────────────────────────────────────────────────────────
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                const SizedBox(height: 20),
-
-                // ── Interactive Avatar ───────────────────────────────────────
-                Center(
+                  // ── Interactive Avatar ─────────────────────────────────
+                  Center(
                   child: GestureDetector(
                     onTap: isLoading
                         ? null
@@ -137,28 +134,34 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                 ),
 
-                const SizedBox(height: 16),
+                  const SizedBox(height: 18),
 
-                // ── Header Text ─────────────────────────────────────────────
-                Text(
-                  name,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
+                  // ── Header Text ───────────────────────────────────────────
+                  Text(
+                    name,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                        ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '@$username',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.8),
+                  const SizedBox(height: 4),
+                  Text(
+                    '@$username',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
                   ),
-                ),
+                  const SizedBox(height: 28),
+                ],
+              ),
+            ),
+          ),
 
-                const SizedBox(height: 32),
-
-                // ── Settings Card ───────────────────────────────────────────
-                Expanded(
+          // ── Settings Card ─────────────────────────────────────────────────
+          Expanded(
                   child: Container(
                     decoration: BoxDecoration(
                       color: AppTheme.surface(context),
@@ -221,9 +224,6 @@ class ProfileScreen extends ConsumerWidget {
                 ),
               ],
             ),
-          ),
-        ],
-      ),
     );
   }
 

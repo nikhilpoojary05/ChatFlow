@@ -1,0 +1,68 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <style>
+    body { margin: 0; font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; }
+    a { color: #3D8BFD; } a:hover { color: #6BA6FF; }
+    @keyframes dc-pulse {
+      0%   { transform: scale(1);   opacity: 0.55; }
+      100% { transform: scale(1.5); opacity: 0; }
+    }
+    .dc-ring { animation: dc-pulse 1.8s ease-out infinite; }
+    .dc-ring-2 { animation-delay: 0.6s; }
+  </style>
+</helmet>
+
+<div style="width: 390px; height: 844px; background: radial-gradient(120% 70% at 50% 18%, #14263C 0%, #0A0C10 62%); display: flex; flex-direction: column; align-items: center; box-sizing: border-box; padding: 0 20px;">
+
+  <div style="height: 130px;"></div>
+
+  <div style="font-size: 14px; font-weight: 500; letter-spacing: 0.5px; color: rgba(255,255,255,0.55);">INCOMING VOICE CALL</div>
+
+  <div style="height: 44px;"></div>
+
+  <div style="position: relative; width: 148px; height: 148px; display: flex; align-items: center; justify-content: center;">
+    <div class="dc-ring" style="position: absolute; width: 148px; height: 148px; border-radius: 50%; border: 2px solid #2E7CF6;"></div>
+    <div class="dc-ring dc-ring-2" style="position: absolute; width: 148px; height: 148px; border-radius: 50%; border: 2px solid #2E7CF6;"></div>
+    <div style="width: 132px; height: 132px; border-radius: 50%; background: #12161C; border: 2px solid rgba(46,124,246,0.6); display: flex; align-items: center; justify-content: center; font-size: 46px; font-weight: 600; color: #FFFFFF;">S</div>
+  </div>
+
+  <div style="height: 30px;"></div>
+
+  <div style="font-size: 30px; font-weight: 700; letter-spacing: -0.5px; color: #FFFFFF;">Shashidhara K</div>
+
+  <div style="height: 8px;"></div>
+
+  <div style="font-size: 15px; color: rgba(255,255,255,0.6);">ChatFlow audio</div>
+
+  <div style="flex-grow: 1;"></div>
+
+  <div style="width: 100%; display: flex; justify-content: space-around; align-items: flex-start; padding-bottom: 34px; box-sizing: border-box;">
+
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 12px;">
+      <div style="width: 72px; height: 72px; border-radius: 50%; background: #F0475A; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 20px rgba(240,71,90,0.35);">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transform: rotate(135deg);"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.33 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      </div>
+      <div style="font-size: 14px; font-weight: 500; color: rgba(255,255,255,0.85);">Decline</div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 12px;">
+      <div style="width: 72px; height: 72px; border-radius: 50%; background: #22C55E; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 20px rgba(34,197,94,0.35);">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.33 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      </div>
+      <div style="font-size: 14px; font-weight: 500; color: rgba(255,255,255,0.85);">Accept</div>
+    </div>
+
+  </div>
+
+</div>
+</x-dc>
+</body>
+</html>

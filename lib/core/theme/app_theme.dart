@@ -5,40 +5,52 @@ import 'package:google_fonts/google_fonts.dart';
 class AppTheme {
   AppTheme._();
 
-  // ── Brand palette ──────────────────────────────────────────────────────────
-  static const Color primaryColor = Color(0xFF007AFF); // iOS Blue / Modern Blue
-  static const Color primaryVariant = Color(0xFF0056B3);
-  static const Color secondaryColor = Color(0xFF34C759); // Modern Green
+  // ── Brand palette — "Deep Current" ─────────────────────────────────────────
+  //
+  // The old palette was the iOS system blue on system greys: correct, and
+  // completely anonymous. This one commits to a direction. Cool near-black
+  // neutrals keep message content the only bright thing on screen, one
+  // confident blue carries identity and action, and a single warm amber is
+  // reserved for things that actually need the user — unread counts, missed
+  // calls, offline warnings. Because nothing else in the app is warm, that one
+  // colour does most of the hierarchy work on its own.
+
+  static const Color primaryColor = Color(0xFF2E7CF6);
+  static const Color primaryVariant = Color(0xFF1B5FD0);
+  static const Color primaryBright = Color(0xFF22D3EE); // gradient terminus
+  static const Color secondaryColor = Color(0xFF22D3EE);
+
+  /// Reserved for things awaiting the user. Never decorative.
+  static const Color attentionColor = Color(0xFFFFB020);
 
   // Light Theme Colors
-  static const Color backgroundLight = Color(0xFFF2F2F7); // Soft gray background
+  static const Color backgroundLight = Color(0xFFF4F6FA);
   static const Color surfaceLight = Colors.white;
-  static const Color onSurfaceLight = Color(0xFF1C1C1E);
-  static const Color onSurfaceMutedLight = Color(0xFF8E8E93);
-  static const Color borderLight = Color(0xFFE5E5EA);
+  static const Color onSurfaceLight = Color(0xFF10141A);
+  static const Color onSurfaceMutedLight = Color(0xFF6B7787);
+  static const Color borderLight = Color(0xFFE2E7EF);
 
-  // Dark Theme Colors (Optional support)
-  static const Color backgroundDark = Color(0xFF000000);
-  static const Color surfaceDark = Color(0xFF1C1C1E);
-  static const Color onSurfaceDark = Color(0xFFFFFFFF);
-  static const Color onSurfaceMutedDark = Color(0xFF98989D);
-  static const Color borderDark = Color(0xFF38383A);
+  // Dark Theme Colors
+  static const Color backgroundDark = Color(0xFF0A0C10);
+  static const Color surfaceDark = Color(0xFF12161C);
+  static const Color onSurfaceDark = Color(0xFFF2F5F8);
+  static const Color onSurfaceMutedDark = Color(0xFF8A94A3);
+  static const Color borderDark = Color(0xFF242A33);
 
-  static const Color successColor = Color(0xFF34C759);
-  static const Color errorColor = Color(0xFFFF3B30);
+  static const Color successColor = Color(0xFF22C55E);
+  static const Color errorColor = Color(0xFFF0475A);
 
   /// Neutral fill for chips, group avatars and secondary surfaces.
-  /// Referenced across five screens but never actually declared, which is one
-  /// of the errors that stopped the project compiling.
-  static const Color surfaceVariant = Color(0xFFE9E9EB);
+  static const Color surfaceVariant = Color(0xFFE7ECF4);
+  static const Color surfaceVariantDark = Color(0xFF1A1F27);
 
   // ── Bubble colors ──────────────────────────────────────────────────────────
   static const Color ownBubble = primaryColor;
-  static const Color otherBubbleLight = Color(0xFFE9E9EB);
-  static const Color otherBubbleDark = Color(0xFF2C2C2E);
+  static const Color otherBubbleLight = Color(0xFFEAEFF7);
+  static const Color otherBubbleDark = Color(0xFF232B36);
   static const Color ownBubbleText = Colors.white;
-  static const Color otherBubbleTextLight = Colors.black;
-  static const Color otherBubbleTextDark = Colors.white;
+  static const Color otherBubbleTextLight = Color(0xFF10141A);
+  static const Color otherBubbleTextDark = Color(0xFFF2F5F8);
 
   // ── Brightness-aware accessors ────────────────────────────────────────────
   //
@@ -66,6 +78,10 @@ class AppTheme {
   static Color border(BuildContext context) =>
       isDark(context) ? borderDark : borderLight;
 
+  /// Neutral fill that follows the active theme.
+  static Color variant(BuildContext context) =>
+      isDark(context) ? surfaceVariantDark : surfaceVariant;
+
   /// Bubble fill for messages received from the other party.
   static Color otherBubble(BuildContext context) =>
       isDark(context) ? otherBubbleDark : otherBubbleLight;
@@ -76,7 +92,15 @@ class AppTheme {
 
   // ── Gradients ─────────────────────────────────────────────────────────────
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF007AFF), Color(0xFF00C6FF)],
+    colors: [primaryColor, primaryBright],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  /// Deeper variant for large fills — profile headers, call backdrops — where
+  /// the bubble gradient would be too bright across a whole band.
+  static const LinearGradient headerGradient = LinearGradient(
+    colors: [Color(0xFF1B5FD0), primaryColor, primaryBright],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );

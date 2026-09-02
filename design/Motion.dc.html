@@ -1,0 +1,108 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+  <style>
+    body { margin: 0; font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; }
+    a { color: #3D8BFD; } a:hover { color: #6BA6FF; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+    @keyframes m-send { 0% { transform: translateY(10px) scale(0.94); opacity: 0; } 100% { transform: none; opacity: 1; } }
+    @keyframes m-dot  { 0%, 60%, 100% { transform: translateY(0); opacity: 0.45; } 30% { transform: translateY(-5px); opacity: 1; } }
+    @keyframes m-press { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.94); } }
+    @keyframes m-ring { 0% { transform: scale(1); opacity: 0.5; } 100% { transform: scale(1.45); opacity: 0; } }
+    .a-send  { animation: m-send 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    .a-press { animation: m-press 1.8s ease-in-out infinite; }
+    .a-ring  { animation: m-ring 1.9s ease-out infinite; }
+    .a-dot   { animation: m-dot 1.3s ease-in-out infinite; }
+    .a-dot-2 { animation-delay: 0.16s; }
+    .a-dot-3 { animation-delay: 0.32s; }
+  </style>
+</helmet>
+
+<div style="width: 1080px; height: 620px; background: #0A0C10; padding: 34px; box-sizing: border-box; display: flex; flex-direction: column; gap: 22px; color: #F2F5F8;">
+
+  <div style="display: flex; flex-direction: column; gap: 6px;">
+    <div style="font-size: 22px; font-weight: 800; letter-spacing: -0.6px;">Motion</div>
+    <div style="font-size: 14px; color: #8A94A3; max-width: 780px; text-wrap: pretty;">Short, purposeful, and interruptible. Everything under 320ms except the ambient loops. Nothing animates that the user did not cause.</div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; flex-grow: 1;">
+
+    <div style="background: #12161C; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 16px;">
+      <div style="font-size: 14px; font-weight: 700;">Message send</div>
+      <div style="flex-grow: 1; display: flex; align-items: center; justify-content: flex-end;">
+        <div class="a-send" style="background: linear-gradient(135deg, #2E7CF6 0%, #22D3EE 100%); border-radius: 20px 20px 6px 20px; padding: 10px 14px; font-size: 14px;">See you at 7</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 5px;">
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">220ms · cubic-bezier(.22,1,.36,1)</div>
+        <div style="font-size: 13px; line-height: 1.45; color: #8A94A3;">Rises 10px and settles. The bubble is already on screen before the server answers.</div>
+      </div>
+    </div>
+
+    <div style="background: #12161C; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 16px;">
+      <div style="font-size: 14px; font-weight: 700;">Typing</div>
+      <div style="flex-grow: 1; display: flex; align-items: center;">
+        <div style="background: #232B36; border-radius: 20px 20px 20px 6px; padding: 14px 17px; display: flex; gap: 6px;">
+          <div class="a-dot" style="width: 7px; height: 7px; border-radius: 50%; background: #D6DCE4;"></div>
+          <div class="a-dot a-dot-2" style="width: 7px; height: 7px; border-radius: 50%; background: #D6DCE4;"></div>
+          <div class="a-dot a-dot-3" style="width: 7px; height: 7px; border-radius: 50%; background: #D6DCE4;"></div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 5px;">
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">1300ms loop · 160ms stagger</div>
+        <div style="font-size: 13px; line-height: 1.45; color: #8A94A3;">Replaces the shimmer sweep, which read as loading rather than typing.</div>
+      </div>
+    </div>
+
+    <div style="background: #12161C; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 16px;">
+      <div style="font-size: 14px; font-weight: 700;">Press feedback</div>
+      <div style="flex-grow: 1; display: flex; align-items: center; justify-content: center;">
+        <div class="a-press" style="height: 46px; padding: 0 24px; border-radius: 14px; background: #2E7CF6; display: flex; align-items: center; font-size: 15px; font-weight: 600;">Send</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 5px;">
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">scale .96 · 90ms · ease-out</div>
+        <div style="font-size: 13px; line-height: 1.45; color: #8A94A3;">Every tappable surface responds. Paired with a light haptic on mobile.</div>
+      </div>
+    </div>
+
+    <div style="background: #12161C; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 16px;">
+      <div style="font-size: 14px; font-weight: 700;">Incoming call</div>
+      <div style="flex-grow: 1; display: flex; align-items: center; justify-content: center; position: relative;">
+        <div class="a-ring" style="position: absolute; width: 68px; height: 68px; border-radius: 50%; border: 2px solid #22C55E;"></div>
+        <div style="width: 60px; height: 60px; border-radius: 50%; background: #22C55E; display: flex; align-items: center; justify-content: center;">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.33 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 5px;">
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">1900ms loop · ease-out</div>
+        <div style="font-size: 13px; line-height: 1.45; color: #8A94A3;">Ambient pulse, synced to the ring cadence so sound and motion agree.</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px;">
+    <div style="background: #12161C; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px;">
+      <div style="font-size: 13px; font-weight: 700;">Screen transitions</div>
+      <div style="font-size: 13px; line-height: 1.45; color: #8A94A3;">Chat opens with a shared-element push from its row — 260ms. Back mirrors it.</div>
+    </div>
+    <div style="background: #12161C; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px;">
+      <div style="font-size: 13px; font-weight: 700;">Sheets and menus</div>
+      <div style="font-size: 13px; line-height: 1.45; color: #8A94A3;">Slide from the edge they belong to, 240ms in, 180ms out. Backdrop fades to 55%.</div>
+    </div>
+    <div style="background: #12161C; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px;">
+      <div style="font-size: 13px; font-weight: 700;">Reduced motion</div>
+      <div style="font-size: 13px; line-height: 1.45; color: #8A94A3;">All of the above collapse to a 120ms opacity fade when the OS asks for it.</div>
+    </div>
+  </div>
+
+</div>
+</x-dc>
+</body>
+</html>

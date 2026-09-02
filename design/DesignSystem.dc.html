@@ -1,0 +1,204 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+  <style>
+    body { margin: 0; font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; }
+    a { color: #3D8BFD; } a:hover { color: #6BA6FF; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  </style>
+</helmet>
+
+<div style="width: 1240px; background: #0A0C10; padding: 56px 56px 64px; box-sizing: border-box; color: #F2F5F8;">
+
+  <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 48px;">
+    <div style="font-size: 13px; font-weight: 600; letter-spacing: 1.6px; color: #8A94A3;">CHATFLOW DESIGN SYSTEM</div>
+    <div style="font-size: 44px; font-weight: 800; letter-spacing: -1.4px; line-height: 1.05;">Deep Current</div>
+    <div style="font-size: 17px; line-height: 1.55; color: #8A94A3; max-width: 720px; text-wrap: pretty;">Cool near-black neutrals so message content is the only bright thing on screen. One confident blue for identity and action, one warm amber reserved exclusively for things that need you — unread counts, missed calls. Nothing else competes.</div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 14px; margin-bottom: 48px;">
+    <div style="font-size: 12px; font-weight: 700; letter-spacing: 1.4px; color: #8A94A3;">SURFACES</div>
+    <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px;">
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="height: 76px; border-radius: 12px; background: #0A0C10; border: 1px solid #242A33;"></div>
+        <div style="font-size: 13px; font-weight: 600;">Canvas</div>
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">#0A0C10</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="height: 76px; border-radius: 12px; background: #12161C;"></div>
+        <div style="font-size: 13px; font-weight: 600;">Surface</div>
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">#12161C</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="height: 76px; border-radius: 12px; background: #1A1F27;"></div>
+        <div style="font-size: 13px; font-weight: 600;">Raised</div>
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">#1A1F27</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="height: 76px; border-radius: 12px; background: #242A33;"></div>
+        <div style="font-size: 13px; font-weight: 600;">Border</div>
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">#242A33</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="height: 76px; border-radius: 12px; background: #8A94A3;"></div>
+        <div style="font-size: 13px; font-weight: 600;">Muted text</div>
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">#8A94A3</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="height: 76px; border-radius: 12px; background: #F2F5F8;"></div>
+        <div style="font-size: 13px; font-weight: 600;">Primary text</div>
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">#F2F5F8</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 14px; margin-bottom: 48px;">
+    <div style="font-size: 12px; font-weight: 700; letter-spacing: 1.4px; color: #8A94A3;">ACCENTS</div>
+    <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px;">
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="height: 76px; border-radius: 12px; background: #2E7CF6;"></div>
+        <div style="font-size: 13px; font-weight: 600;">Primary</div>
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">#2E7CF6</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="height: 76px; border-radius: 12px; background: linear-gradient(135deg, #2E7CF6 0%, #22D3EE 100%);"></div>
+        <div style="font-size: 13px; font-weight: 600;">Sent bubble</div>
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">2E7CF6 → 22D3EE</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="height: 76px; border-radius: 12px; background: #FFB020;"></div>
+        <div style="font-size: 13px; font-weight: 600;">Attention</div>
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">#FFB020</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="height: 76px; border-radius: 12px; background: #22C55E;"></div>
+        <div style="font-size: 13px; font-weight: 600;">Online</div>
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">#22C55E</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="height: 76px; border-radius: 12px; background: #F0475A;"></div>
+        <div style="font-size: 13px; font-weight: 600;">Danger</div>
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">#F0475A</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="height: 76px; border-radius: 12px; background: #232B36;"></div>
+        <div style="font-size: 13px; font-weight: 600;">Received bubble</div>
+        <div class="mono" style="font-size: 11px; color: #8A94A3;">#232B36</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; margin-bottom: 48px;">
+
+    <div style="display: flex; flex-direction: column; gap: 14px;">
+      <div style="font-size: 12px; font-weight: 700; letter-spacing: 1.4px; color: #8A94A3;">TYPE — PLUS JAKARTA SANS</div>
+      <div style="display: flex; flex-direction: column; gap: 14px; background: #12161C; border-radius: 16px; padding: 24px;">
+        <div style="display: flex; align-items: baseline; gap: 16px;">
+          <div style="width: 96px; font-size: 11px; color: #8A94A3; flex-shrink: 0;">Display</div>
+          <div style="font-size: 32px; font-weight: 800; letter-spacing: -1px;">Messages</div>
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 16px;">
+          <div style="width: 96px; font-size: 11px; color: #8A94A3; flex-shrink: 0;">Screen title</div>
+          <div style="font-size: 24px; font-weight: 700; letter-spacing: -0.5px;">Chats</div>
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 16px;">
+          <div style="width: 96px; font-size: 11px; color: #8A94A3; flex-shrink: 0;">Name</div>
+          <div style="font-size: 16px; font-weight: 600; letter-spacing: -0.2px;">Shashidhara K</div>
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 16px;">
+          <div style="width: 96px; font-size: 11px; color: #8A94A3; flex-shrink: 0;">Message</div>
+          <div style="font-size: 16px; font-weight: 400; line-height: 1.45;">Are you free this evening?</div>
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 16px;">
+          <div style="width: 96px; font-size: 11px; color: #8A94A3; flex-shrink: 0;">Preview</div>
+          <div style="font-size: 14px; font-weight: 400; color: #8A94A3;">Voice message · 0:14</div>
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 16px;">
+          <div style="width: 96px; font-size: 11px; color: #8A94A3; flex-shrink: 0;">Meta</div>
+          <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.4px; color: #8A94A3;">3:35 PM</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 14px;">
+      <div style="font-size: 12px; font-weight: 700; letter-spacing: 1.4px; color: #8A94A3;">RADIUS &amp; SPACING</div>
+      <div style="display: flex; flex-direction: column; gap: 18px; background: #12161C; border-radius: 16px; padding: 24px;">
+        <div style="display: flex; gap: 12px; align-items: flex-end;">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 7px;"><div style="width: 52px; height: 52px; background: #1A1F27; border: 1px solid #242A33; border-radius: 8px;"></div><div class="mono" style="font-size: 10px; color: #8A94A3;">8</div></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 7px;"><div style="width: 52px; height: 52px; background: #1A1F27; border: 1px solid #242A33; border-radius: 12px;"></div><div class="mono" style="font-size: 10px; color: #8A94A3;">12</div></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 7px;"><div style="width: 52px; height: 52px; background: #1A1F27; border: 1px solid #242A33; border-radius: 16px;"></div><div class="mono" style="font-size: 10px; color: #8A94A3;">16</div></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 7px;"><div style="width: 52px; height: 52px; background: #1A1F27; border: 1px solid #242A33; border-radius: 20px;"></div><div class="mono" style="font-size: 10px; color: #8A94A3;">20</div></div>
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 7px;"><div style="width: 52px; height: 52px; background: #1A1F27; border: 1px solid #242A33; border-radius: 999px;"></div><div class="mono" style="font-size: 10px; color: #8A94A3;">full</div></div>
+        </div>
+        <div style="height: 1px; background: #242A33;"></div>
+        <div style="display: flex; flex-direction: column; gap: 9px;">
+          <div style="font-size: 12px; color: #8A94A3;">4px base scale</div>
+          <div style="display: flex; align-items: flex-end; gap: 8px;">
+            <div style="width: 4px;  height: 18px; background: #2E7CF6; border-radius: 2px;"></div>
+            <div style="width: 8px;  height: 24px; background: #2E7CF6; border-radius: 2px;"></div>
+            <div style="width: 12px; height: 30px; background: #2E7CF6; border-radius: 2px;"></div>
+            <div style="width: 16px; height: 36px; background: #2E7CF6; border-radius: 2px;"></div>
+            <div style="width: 24px; height: 42px; background: #2E7CF6; border-radius: 2px;"></div>
+            <div style="width: 32px; height: 48px; background: #2E7CF6; border-radius: 2px;"></div>
+            <div style="width: 40px; height: 54px; background: #2E7CF6; border-radius: 2px;"></div>
+          </div>
+          <div class="mono" style="font-size: 10px; color: #8A94A3;">4 · 8 · 12 · 16 · 24 · 32 · 40</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 14px;">
+    <div style="font-size: 12px; font-weight: 700; letter-spacing: 1.4px; color: #8A94A3;">COMPONENTS</div>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px;">
+
+      <div style="background: #12161C; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 14px;">
+        <div style="font-size: 13px; font-weight: 600; color: #8A94A3;">Buttons</div>
+        <div style="height: 48px; border-radius: 14px; background: #2E7CF6; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600;">Primary</div>
+        <div style="height: 48px; border-radius: 14px; background: #1A1F27; border: 1px solid #242A33; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600;">Secondary</div>
+        <div style="height: 48px; border-radius: 14px; background: rgba(46,124,246,0.12); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; color: #6BA6FF;">Pressed</div>
+      </div>
+
+      <div style="background: #12161C; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 14px;">
+        <div style="font-size: 13px; font-weight: 600; color: #8A94A3;">Bubbles</div>
+        <div style="display: flex; justify-content: flex-end;">
+          <div style="background: linear-gradient(135deg, #2E7CF6 0%, #22D3EE 100%); border-radius: 20px 20px 6px 20px; padding: 10px 14px; font-size: 15px;">Sent</div>
+        </div>
+        <div style="display: flex; justify-content: flex-start;">
+          <div style="background: #232B36; border-radius: 20px 20px 20px 6px; padding: 10px 14px; font-size: 15px;">Received</div>
+        </div>
+        <div style="display: flex; justify-content: flex-start;">
+          <div style="background: #232B36; border-radius: 20px; padding: 13px 16px; display: flex; gap: 5px;">
+            <div style="width: 7px; height: 7px; border-radius: 50%; background: #8A94A3;"></div>
+            <div style="width: 7px; height: 7px; border-radius: 50%; background: #D6DCE4;"></div>
+            <div style="width: 7px; height: 7px; border-radius: 50%; background: #8A94A3;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="background: #12161C; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 14px;">
+        <div style="font-size: 13px; font-weight: 600; color: #8A94A3;">Inputs &amp; badges</div>
+        <div style="height: 48px; border-radius: 14px; background: #1A1F27; border: 1px solid #242A33; display: flex; align-items: center; padding: 0 14px; font-size: 15px; color: #8A94A3;">Placeholder</div>
+        <div style="height: 48px; border-radius: 14px; background: #1A1F27; border: 1.5px solid #2E7CF6; display: flex; align-items: center; padding: 0 14px; font-size: 15px;">Focused</div>
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <div style="min-width: 24px; height: 24px; padding: 0 8px; box-sizing: border-box; border-radius: 12px; background: #FFB020; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #0A0C10;">3</div>
+          <div style="padding: 5px 12px; border-radius: 999px; background: rgba(34,197,94,0.14); font-size: 12px; font-weight: 600; color: #22C55E;">Online</div>
+          <div style="padding: 5px 12px; border-radius: 999px; background: rgba(240,71,90,0.14); font-size: 12px; font-weight: 600; color: #F0475A;">Missed</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+</x-dc>
+</body>
+</html>
