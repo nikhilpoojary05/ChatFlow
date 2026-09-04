@@ -99,6 +99,15 @@ class CallRepository {
         .doc(callId)
         .collection(collectionName)
         .snapshots()
-        .map((snapshot) => snapshot.docs.map((doc) => doc.data()).toList());
+        // Only what changed. Emitting the whole collection each time meant
+        // every new candidate re-delivered all of its predecessors, so the
+        // peer connection was handed the same candidates over and over. The
+        // first snapshot reports existing documents as additions, so nothing
+        // is missed.
+        .map((snapshot) => snapshot.docChanges
+            .where((change) => change.type == DocumentChangeType.added)
+            .map((change) => change.doc.data())
+            .whereType<Map<String, dynamic>>()
+            .toList());
   }
 }

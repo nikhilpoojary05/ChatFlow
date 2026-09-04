@@ -33,14 +33,14 @@ class HelpScreen extends StatelessWidget {
           const SizedBox(height: 16),
           const Center(
             child: Text(
-              'ChatFlow',
+              'Konvo',
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
             ),
           ),
-          const Center(
+          Center(
             child: Text(
               'Version 1.0.0+1',
-              style: TextStyle(color: Colors.grey),
+              style: TextStyle(color: AppTheme.onSurfaceMuted(context)),
             ),
           ),
           const SizedBox(height: 48),
@@ -65,7 +65,7 @@ class HelpScreen extends StatelessWidget {
         if (title == 'App Info') {
           showAboutDialog(
             context: context,
-            applicationName: 'ChatFlow',
+            applicationName: 'Konvo',
             applicationVersion: '1.0.0+1',
             applicationIcon: Container(
               width: 48,

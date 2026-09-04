@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:real_time_chat/core/theme/app_theme.dart';
@@ -5,6 +6,7 @@ import 'package:real_time_chat/core/utils/app_date_utils.dart';
 import 'package:real_time_chat/models/message_model.dart';
 import 'package:real_time_chat/views/chat_detail/widgets/media_preview.dart';
 import 'package:real_time_chat/views/chat_detail/widgets/video_preview.dart';
+import 'package:real_time_chat/views/chat_detail/widgets/voice_message_bubble.dart';
 
 /// A single message bubble that adapts its appearance based on whether
 /// the message was sent by the current user or received from the other.
@@ -18,6 +20,8 @@ class MessageBubble extends StatelessWidget {
     this.showTimestamp = true,
     this.onReply,
     this.onForward,
+    this.onReact,
+    this.onDeleteForEveryone,
   });
 
   final MessageModel message;
@@ -30,6 +34,31 @@ class MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bubble = _buildBubble(context);
+
+    // Own messages hug the right edge. Received ones sit beside a small sender
+    // avatar: in a group there was previously no way to tell who was speaking
+    // without reading the name header on every message.
+    if (isOwn) {
+      return Align(alignment: Alignment.centerRight, child: bubble);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(left: 10, right: 72),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6, right: 8),
+            child: _SenderAvatar(message: message),
+          ),
+          Flexible(child: bubble),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBubble(BuildContext context) {
     return Align(
       alignment: isOwn ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
@@ -41,25 +70,29 @@ class MessageBubble extends StatelessWidget {
           ),
           child: Container(
             margin: EdgeInsets.only(
-              top: 2,
-              bottom: 2,
-              left: isOwn ? 64 : 12,
-              right: isOwn ? 12 : 64,
+              top: 3,
+              bottom: 3,
+              // Received bubbles get no left margin: the avatar row above
+              // already provides the inset.
+              left: isOwn ? 72 : 0,
+              right: isOwn ? 12 : 0,
             ),
             decoration: BoxDecoration(
               gradient: isOwn ? AppTheme.primaryGradient : null,
-              color: isOwn ? null : AppTheme.surfaceLight,
+              color: isOwn ? null : AppTheme.otherBubble(context),
+              // Softer, larger corners with a single tightened tail pointing
+              // back at the speaker.
               borderRadius: BorderRadius.only(
-                topLeft: const Radius.circular(16),
-                topRight: const Radius.circular(16),
-                bottomLeft: Radius.circular(isOwn ? 16 : 4),
-                bottomRight: Radius.circular(isOwn ? 4 : 16),
+                topLeft: const Radius.circular(20),
+                topRight: const Radius.circular(20),
+                bottomLeft: Radius.circular(isOwn ? 20 : 6),
+                bottomRight: Radius.circular(isOwn ? 6 : 20),
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.04),
-                  blurRadius: 4,
-                  offset: const Offset(0, 1),
+                  color: Colors.black.withValues(alpha: isOwn ? 0.18 : 0.10),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
                 ),
               ],
             ),
@@ -92,7 +125,10 @@ class MessageBubble extends StatelessWidget {
                           ? _ImageContent(message: message, isOwn: isOwn)
                           : message.isVideo
                               ? _VideoContent(message: message, isOwn: isOwn)
-                              : _TextContent(
+                              : message.isAudio
+                                  ? VoiceMessageContent(
+                                      message: message, isOwn: isOwn)
+                                  : _TextContent(
                                   message: message,
                                   isOwn: isOwn,
                                   showTimestamp: showTimestamp,
@@ -109,7 +145,7 @@ class MessageBubble extends StatelessWidget {
 
   void _showActionMenu(BuildContext context) {
     if (message.deletedForEveryone) return;
-    
+
     final reactionsList = ['❤️', '😂', '👍', '😮', '😢', '🔥'];
 
     showModalBottomSheet<void>(
@@ -139,7 +175,7 @@ class MessageBubble extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surfaceVariant,
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
                         shape: BoxShape.circle,
                       ),
                       child: Text(emoji, style: const TextStyle(fontSize: 24)),
@@ -197,6 +233,45 @@ class MessageBubble extends StatelessWidget {
 
 // ── Deleted content ───────────────────────────────────────────────────────
 
+/// Small circular initial beside a received message.
+///
+/// Falls back to the sender's initial when there is no photo, which is the
+/// common case — most accounts here never set one.
+class _SenderAvatar extends StatelessWidget {
+  const _SenderAvatar({required this.message});
+
+  final MessageModel message;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = (message.senderName ?? '').trim();
+    final initial = name.isEmpty ? '?' : name.characters.first.toUpperCase();
+    final photo = message.senderPhotoUrl ?? '';
+
+    return Container(
+      width: 28,
+      height: 28,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppTheme.variant(context),
+        shape: BoxShape.circle,
+      ),
+      child: photo.isEmpty
+          ? Center(
+              child: Text(
+                initial,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.onSurfaceMuted(context),
+                ),
+              ),
+            )
+          : CachedNetworkImage(imageUrl: photo, fit: BoxFit.cover),
+    );
+  }
+}
+
 class _DeletedContent extends StatelessWidget {
   const _DeletedContent({required this.isOwn});
   final bool isOwn;
@@ -208,14 +283,14 @@ class _DeletedContent extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.block_rounded, size: 16, color: isOwn ? Colors.white54 : AppTheme.onSurfaceMutedLight),
+          Icon(Icons.block_rounded, size: 16, color: isOwn ? Colors.white54 : AppTheme.onSurfaceMuted(context)),
           const SizedBox(width: 8),
           Text(
             'This message was deleted',
             style: TextStyle(
               fontSize: 14,
               fontStyle: FontStyle.italic,
-              color: isOwn ? Colors.white54 : AppTheme.onSurfaceMutedLight,
+              color: isOwn ? Colors.white54 : AppTheme.onSurfaceMuted(context),
             ),
           ),
         ],
@@ -252,9 +327,9 @@ class _TextContent extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.forward_rounded, size: 12, color: isOwn ? Colors.white70 : AppTheme.onSurfaceMutedLight),
+                  Icon(Icons.forward_rounded, size: 12, color: isOwn ? Colors.white70 : AppTheme.onSurfaceMuted(context)),
                   const SizedBox(width: 4),
-                  Text('Forwarded', style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: isOwn ? Colors.white70 : AppTheme.onSurfaceMutedLight)),
+                  Text('Forwarded', style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: isOwn ? Colors.white70 : AppTheme.onSurfaceMuted(context))),
                 ],
               ),
             ),
@@ -263,7 +338,7 @@ class _TextContent extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 6),
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: isOwn ? Colors.white.withOpacity(0.2) : AppTheme.borderLight,
+                color: isOwn ? Colors.white.withValues(alpha: 0.2) : AppTheme.border(context),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
@@ -272,7 +347,7 @@ class _TextContent extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 13,
-                  color: isOwn ? Colors.white : AppTheme.onSurfaceMutedLight,
+                  color: isOwn ? Colors.white : AppTheme.onSurfaceMuted(context),
                 ),
               ),
             ),
@@ -283,9 +358,12 @@ class _TextContent extends StatelessWidget {
               Text(
                 message.text ?? '',
                 style: TextStyle(
+                  // Was onSurfaceLight — near-black text on a near-black
+                  // bubble in dark mode, which made received messages almost
+                  // invisible.
                   color: isOwn
                       ? Colors.white
-                      : AppTheme.onSurfaceLight,
+                      : AppTheme.otherBubbleText(context),
                   fontSize: 16,
                   height: 1.3,
                 ),
@@ -308,9 +386,9 @@ class _TextContent extends StatelessWidget {
                   return Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: isOwn ? Colors.white.withOpacity(0.2) : AppTheme.primaryColor.withOpacity(0.1),
+                      color: isOwn ? Colors.white.withValues(alpha: 0.2) : AppTheme.primaryColor.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: isOwn ? Colors.white24 : AppTheme.primaryColor.withOpacity(0.3)),
+                      border: Border.all(color: isOwn ? Colors.white24 : AppTheme.primaryColor.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -441,13 +519,22 @@ class _MessageMeta extends StatelessWidget {
             color: lightText
                 ? Colors.white
                 : (isOwn
-                    ? Colors.white.withOpacity(0.9)
-                    : AppTheme.onSurfaceMutedLight),
+                    ? Colors.white.withValues(alpha: 0.9)
+                    : AppTheme.onSurfaceMuted(context)),
           ),
         ),
         if (isOwn) ...[
           const SizedBox(width: 4),
-          _StatusIcon(status: message.status, lightText: lightText),
+          if (message.isPending)
+            Icon(
+              Icons.schedule_rounded,
+              size: 14,
+              color: lightText
+                  ? Colors.white
+                  : Colors.white.withValues(alpha: 0.9),
+            )
+          else
+            _StatusIcon(status: message.status, lightText: lightText),
         ],
       ],
     );
@@ -464,20 +551,34 @@ class _StatusIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color getIconColor() {
-      if (status == MessageStatus.read) {
-        return lightText ? Colors.blue : Colors.white;
-      }
-      return lightText ? Colors.white70 : Colors.white70;
+    // A read receipt used to be Colors.blue, drawn on a blue gradient bubble.
+    // It was the same colour as the thing behind it, so "seen" and "delivered"
+    // were indistinguishable — the tick was there, it just could not be seen.
+    //
+    // A literally blue tick cannot work on a blue bubble. Contrast carries the
+    // distinction instead: read is full-strength and a touch larger, while
+    // sent and delivered are held back. Against this gradient that reads at a
+    // glance, which is the entire job of a receipt.
+    final isRead = status == MessageStatus.read;
+
+    final Color color;
+    if (lightText) {
+      color = isRead ? Colors.white : Colors.white.withValues(alpha: 0.62);
+    } else {
+      color = isRead
+          ? AppTheme.primaryColor
+          : AppTheme.onSurfaceMuted(context);
     }
+
+    final size = isRead ? 16.0 : 14.0;
 
     switch (status) {
       case MessageStatus.sent:
-        return Icon(Icons.check_rounded, size: 14, color: getIconColor());
+        return Icon(Icons.check_rounded, size: size, color: color);
       case MessageStatus.delivered:
-        return Icon(Icons.done_all_rounded, size: 14, color: getIconColor());
+        return Icon(Icons.done_all_rounded, size: size, color: color);
       case MessageStatus.read:
-        return Icon(Icons.done_all_rounded, size: 14, color: getIconColor());
+        return Icon(Icons.done_all_rounded, size: size, color: color);
     }
   }
 }
@@ -497,12 +598,12 @@ class DateSeparator extends StatelessWidget {
           padding:
               const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
-            color: AppTheme.surfaceLight,
+            color: AppTheme.surface(context),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.borderLight),
+            border: Border.all(color: AppTheme.border(context)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.02),
+                color: Colors.black.withValues(alpha: 0.02),
                 blurRadius: 2,
                 offset: const Offset(0, 1),
               ),
@@ -510,8 +611,8 @@ class DateSeparator extends StatelessWidget {
           ),
           child: Text(
             AppDateUtils.formatSectionDate(date),
-            style: const TextStyle(
-              color: AppTheme.onSurfaceMutedLight,
+            style: TextStyle(
+              color: AppTheme.onSurfaceMuted(context),
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),

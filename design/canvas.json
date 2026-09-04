@@ -1,0 +1,42 @@
+{
+  "pages": [
+    { "id": "screens", "name": "Screens" },
+    { "id": "system", "name": "Design system" }
+  ],
+  "artboards": [
+    { "file": "Main.dc.html",         "x": 0,    "y": 0,   "w": 390,  "h": 844, "title": "Conversation", "page": "screens" },
+    { "file": "ChatList.dc.html",     "x": 490,  "y": 0,   "w": 390,  "h": 844, "title": "Chats", "page": "screens" },
+    { "file": "Login.dc.html",        "x": 980,  "y": 0,   "w": 390,  "h": 844, "title": "Sign in", "page": "screens" },
+    { "file": "CallIncoming.dc.html", "x": 1470, "y": 0,   "w": 390,  "h": 844, "title": "Incoming call", "page": "screens" },
+    { "file": "CallActive.dc.html",   "x": 1960, "y": 0,   "w": 390,  "h": 844, "title": "In call", "page": "screens" },
+    { "file": "Desktop.dc.html",      "x": 0,    "y": 1010, "w": 1440, "h": 900, "title": "Desktop / tablet", "page": "screens" },
+    { "file": "States.dc.html",       "x": 1560, "y": 1010, "w": 1260, "h": 900, "title": "Empty, loading, error", "page": "screens" },
+
+    { "file": "DesignSystem.dc.html", "x": 0,    "y": 0,   "w": 1240, "h": 1640, "title": "Deep Current", "page": "system" },
+    { "file": "Motion.dc.html",       "x": 1360, "y": 0,   "w": 1080, "h": 620, "title": "Motion", "page": "system" }
+  ],
+  "annotations": [
+    {
+      "id": "note-brief",
+      "x": 0,
+      "y": -190,
+      "w": 900,
+      "text": "ChatFlow — UI/UX redesign\n\nThe old interface was default-iOS blue on system greys with no vocabulary of its own. This gives it one: cool near-black neutrals so message content is the only bright thing on screen, one confident blue for identity and action, and a warm amber reserved strictly for things that need you.\n\nSame features throughout — nothing here needs functionality that does not already exist."
+    },
+    {
+      "id": "note-desktop",
+      "x": 0,
+      "y": 930,
+      "w": 700,
+      "text": "The app has a live web build but no desktop layout — the phone UI is simply stretched across a monitor. This is the three-pane arrangement that width should buy: rail, list, conversation."
+    },
+    {
+      "id": "note-states",
+      "x": 1560,
+      "y": 930,
+      "w": 700,
+      "text": "Loading is currently a bare spinner and most empty cases show nothing at all. Each of these says what happened and offers the one action that resolves it."
+    }
+  ],
+  "launch": { "view": "canvas", "page": "screens" }
+}

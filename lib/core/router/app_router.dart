@@ -7,6 +7,7 @@ import 'package:real_time_chat/views/auth/login_screen.dart';
 import 'package:real_time_chat/views/auth/register_screen.dart';
 import 'package:real_time_chat/views/auth/splash_screen.dart';
 import 'package:real_time_chat/views/chat_detail/chat_detail_screen.dart';
+import 'package:real_time_chat/views/chat_detail/group_info_screen.dart';
 import 'package:real_time_chat/views/chat_list/chat_list_screen.dart';
 import 'package:real_time_chat/views/chat_list/create_group_screen.dart';
 import 'package:real_time_chat/views/settings/chat_settings_screen.dart';
@@ -20,6 +21,7 @@ import 'package:real_time_chat/views/settings/storage_screen.dart';
 import 'package:real_time_chat/views/users/users_screen.dart';
 import 'package:real_time_chat/views/auth/two_factor_verification_screen.dart';
 import 'package:real_time_chat/views/settings/two_factor_setup_screen.dart';
+import 'package:real_time_chat/views/shell/home_shell.dart';
 /// Riverpod provider that exposes the app-wide [GoRouter].
 ///
 /// Rebuilds whenever auth state changes so routes redirect correctly.
@@ -40,10 +42,10 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // Not signed in -> redirect to login
       if (!isLoggedIn && !isLoggingIn && !isRegistering) return '/login';
-      
+
       // Already signed in and trying to auth -> redirect to chats
       if (isLoggedIn && (isLoggingIn || isRegistering || loc == '/')) return '/chats';
-      
+
       if (loc == '/') return '/chats';
 
       return null;
@@ -74,23 +76,78 @@ final routerProvider = Provider<GoRouter>((ref) {
           child: RegisterScreen(),
         ),
       ),
-      GoRoute(
-        path: '/chats',
-        name: 'chats',
-        pageBuilder: (context, state) => const NoTransitionPage(
-          child: ChatListScreen(),
-        ),
+      // The app's three top-level destinations live in a tabbed shell so each
+      // keeps its own history. Everything else — a conversation, a call, the
+      // settings sub-pages — is declared outside it and covers the nav bar,
+      // which is what you want when the user is doing one focused thing.
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            HomeShell(navigationShell: navigationShell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/chats',
+                name: 'chats',
+                pageBuilder: (context, state) => const NoTransitionPage(
+                  child: ChatListScreen(),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/users',
+                name: 'users',
+                pageBuilder: (context, state) => const NoTransitionPage(
+                  child: UsersScreen(),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/settings',
+                name: 'settings',
+                pageBuilder: (context, state) => const NoTransitionPage(
+                  child: SettingsScreen(),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
       GoRoute(
         path: '/chat/:chatId',
         name: 'chat',
         pageBuilder: (context, state) {
-          final chat = state.extra as CachedChatModel;
+          // `extra` is only populated when navigating from inside the app. A
+          // notification tap, a shared link, or a browser refresh (hosting
+          // rewrites every path to index.html) all arrive without it — and the
+          // old unchecked `as CachedChatModel` cast threw, taking the whole
+          // app down. The screen resolves the chat from its id instead, and
+          // treats `extra` purely as a head start.
+          final chat = state.extra is CachedChatModel
+              ? state.extra! as CachedChatModel
+              : null;
           return MaterialPage(
             key: state.pageKey,
-            child: ChatDetailScreen(chat: chat),
+            child: ChatDetailScreen(
+              chatId: state.pathParameters['chatId']!,
+              initialChat: chat,
+            ),
           );
         },
+      ),
+      GoRoute(
+        path: '/group/:chatId',
+        name: 'group_info',
+        pageBuilder: (context, state) => MaterialPage(
+          key: state.pageKey,
+          child: GroupInfoScreen(chatId: state.pathParameters['chatId']!),
+        ),
       ),
       GoRoute(
         path: '/create-group',
@@ -98,14 +155,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => MaterialPage(
           key: state.pageKey,
           child: const CreateGroupScreen(),
-        ),
-      ),
-      GoRoute(
-        path: '/users',
-        name: 'users',
-        pageBuilder: (context, state) => MaterialPage(
-          key: state.pageKey,
-          child: const UsersScreen(),
         ),
       ),
       GoRoute(
@@ -122,14 +171,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => MaterialPage(
           key: state.pageKey,
           child: const ProfileScreen(),
-        ),
-      ),
-      GoRoute(
-        path: '/settings',
-        name: 'settings',
-        pageBuilder: (context, state) => MaterialPage(
-          key: state.pageKey,
-          child: const SettingsScreen(),
         ),
       ),
       GoRoute(

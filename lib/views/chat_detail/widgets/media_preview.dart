@@ -1,5 +1,7 @@
+import 'package:real_time_chat/services/media_saver.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:real_time_chat/core/config/cloudinary_config.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:real_time_chat/core/theme/app_theme.dart';
 
@@ -26,15 +28,15 @@ class MediaPreviewWidget extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: CachedNetworkImage(
-            imageUrl: mediaUrl,
+            imageUrl: CloudinaryConfig.thumbnail(mediaUrl),
             width: 220,
             height: 220,
             fit: BoxFit.cover,
             placeholder: (context, url) => Container(
               width: 220,
               height: 220,
-              color: AppTheme.borderLight,
-              child: const Center(
+              color: AppTheme.border(context),
+              child: Center(
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   color: AppTheme.primaryColor,
@@ -44,10 +46,10 @@ class MediaPreviewWidget extends StatelessWidget {
             errorWidget: (context, url, error) => Container(
               width: 220,
               height: 220,
-              color: AppTheme.borderLight,
-              child: const Icon(
+              color: AppTheme.border(context),
+              child: Icon(
                 Icons.broken_image_rounded,
-                color: AppTheme.onSurfaceMutedLight,
+                color: AppTheme.onSurfaceMuted(context),
                 size: 48,
               ),
             ),
@@ -99,11 +101,26 @@ class _FullScreenImageView extends StatelessWidget {
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.of(context).pop(),
         ),
+        actions: [
+          // Until now a received photo could only be viewed inside the app.
+          // This copies it into the phone's own gallery, where Photos and the
+          // file manager can see it and where it outlives the app.
+          IconButton(
+            icon: const Icon(Icons.download_rounded),
+            tooltip: 'Save to gallery',
+            onPressed: () => MediaSaver.save(
+              context,
+              url: mediaUrl,
+              isVideo: false,
+            ),
+          ),
+        ],
       ),
       body: Hero(
         tag: 'media_$messageId',
         child: PhotoView(
-          imageProvider: CachedNetworkImageProvider(mediaUrl),
+          imageProvider:
+              CachedNetworkImageProvider(CloudinaryConfig.fullSize(mediaUrl)),
           minScale: PhotoViewComputedScale.contained,
           maxScale: PhotoViewComputedScale.covered * 3,
           backgroundDecoration:

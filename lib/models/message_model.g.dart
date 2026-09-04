@@ -24,11 +24,6 @@ class MessageModelAdapter extends TypeAdapter<MessageModel> {
       messageType: fields[5] as MessageType,
       status: fields[7] as MessageStatus,
       text: fields[3] as String?,
-      isEncrypted: fields[14] == null ? false : fields[14] as bool,
-      nonce: fields[15] as String?,
-      mac: fields[16] as String?,
-      senderName: fields[17] as String?,
-      senderPhotoUrl: fields[18] as String?,
       mediaUrl: fields[4] as String?,
       replyToMessageText: fields[8] as String?,
       isForwarded: fields[9] == null ? false : fields[9] as bool,
@@ -37,6 +32,11 @@ class MessageModelAdapter extends TypeAdapter<MessageModel> {
       edited: fields[11] == null ? false : fields[11] as bool,
       deletedForEveryone: fields[12] == null ? false : fields[12] as bool,
       voiceDuration: fields[13] as int?,
+      isEncrypted: fields[14] == null ? false : fields[14] as bool,
+      nonce: fields[15] as String?,
+      mac: fields[16] as String?,
+      senderName: fields[17] as String?,
+      senderPhotoUrl: fields[18] as String?,
     );
   }
 
@@ -52,16 +52,6 @@ class MessageModelAdapter extends TypeAdapter<MessageModel> {
       ..write(obj.receiverId)
       ..writeByte(3)
       ..write(obj.text)
-      ..writeByte(14)
-      ..write(obj.isEncrypted)
-      ..writeByte(15)
-      ..write(obj.nonce)
-      ..writeByte(16)
-      ..write(obj.mac)
-      ..writeByte(17)
-      ..write(obj.senderName)
-      ..writeByte(18)
-      ..write(obj.senderPhotoUrl)
       ..writeByte(4)
       ..write(obj.mediaUrl)
       ..writeByte(5)
@@ -81,7 +71,17 @@ class MessageModelAdapter extends TypeAdapter<MessageModel> {
       ..writeByte(12)
       ..write(obj.deletedForEveryone)
       ..writeByte(13)
-      ..write(obj.voiceDuration);
+      ..write(obj.voiceDuration)
+      ..writeByte(14)
+      ..write(obj.isEncrypted)
+      ..writeByte(15)
+      ..write(obj.nonce)
+      ..writeByte(16)
+      ..write(obj.mac)
+      ..writeByte(17)
+      ..write(obj.senderName)
+      ..writeByte(18)
+      ..write(obj.senderPhotoUrl);
   }
 
   @override

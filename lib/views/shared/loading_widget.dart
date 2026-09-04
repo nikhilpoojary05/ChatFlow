@@ -11,10 +11,10 @@ class ChatListShimmer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Shimmer.fromColors(
-      baseColor: Theme.of(context).brightness == Brightness.dark 
-          ? AppTheme.borderDark 
-          : AppTheme.borderLight,
-      highlightColor: Theme.of(context).colorScheme.surface,
+      baseColor: AppTheme.variant(context),
+      highlightColor: AppTheme.isDark(context)
+          ? Colors.white.withValues(alpha: 0.06)
+          : Colors.white,
       child: ListView.separated(
         itemCount: itemCount,
         physics: const NeverScrollableScrollPhysics(),
@@ -101,7 +101,7 @@ class AppLoadingIndicator extends StatelessWidget {
     if (label == null) {
       return const ChatListShimmer();
     }
-    
+
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -109,7 +109,7 @@ class AppLoadingIndicator extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppTheme.primaryColor.withOpacity(0.1),
+              color: AppTheme.primaryColor.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
             child: const CircularProgressIndicator(
@@ -138,11 +138,18 @@ class EmptyStateWidget extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.actionLabel,
+    this.onAction,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
+
+  /// An empty screen that only explains itself leaves the user to work out
+  /// what to do next. Where there is one obvious move, offer it here.
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -153,12 +160,13 @@ class EmptyStateWidget extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(24),
+              width: 96,
+              height: 96,
               decoration: BoxDecoration(
-                color: AppTheme.primaryColor.withOpacity(0.1),
-                shape: BoxShape.circle,
+                color: AppTheme.primaryColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(30),
               ),
-              child: Icon(icon, size: 64, color: AppTheme.primaryColor),
+              child: Icon(icon, size: 42, color: AppTheme.primaryColor),
             ),
             const SizedBox(height: 24),
             Text(
@@ -177,6 +185,29 @@ class EmptyStateWidget extends StatelessWidget {
                   ),
               textAlign: TextAlign.center,
             ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 24),
+              GestureDetector(
+                onTap: onAction,
+                child: Container(
+                  height: 46,
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    gradient: AppTheme.primaryGradient,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    actionLabel!,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

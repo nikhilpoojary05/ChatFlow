@@ -53,6 +53,7 @@ class MessageModel {
     this.edited = false,
     this.deletedForEveryone = false,
     this.voiceDuration,
+    this.isPending = false,
     this.isEncrypted = false,
     this.nonce,
     this.mac,
@@ -109,6 +110,13 @@ class MessageModel {
   /// For voice memos, the duration in milliseconds.
   @HiveField(13)
   final int? voiceDuration;
+
+  /// True while this message exists only in the local Firestore cache and has
+  /// not yet been acknowledged by the server.
+  ///
+  /// Deliberately not a @HiveField: it describes the state of a write in
+  /// flight, which is meaningless once restored from disk in a later session.
+  final bool isPending;
 
   /// Whether this message's text/mediaUrl is AES-GCM encrypted.
   @HiveField(14, defaultValue: false)
@@ -204,6 +212,7 @@ class MessageModel {
     String? mac,
     String? senderName,
     String? senderPhotoUrl,
+    bool? isPending,
   }) =>
       MessageModel(
         id: id ?? this.id,
@@ -225,6 +234,7 @@ class MessageModel {
         mac: mac ?? this.mac,
         senderName: senderName ?? this.senderName,
         senderPhotoUrl: senderPhotoUrl ?? this.senderPhotoUrl,
+        isPending: isPending ?? this.isPending,
       );
 
   /// Convenience getter: true if this message contains an image.

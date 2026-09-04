@@ -11,86 +11,217 @@ service cloud.firestore {
 
     /// Returns true if the requesting user's UID matches the given userId.
     function isOwner(userId) {
-      return request.auth.uid == userId;
+      return isAuthenticated() && request.auth.uid == userId;
     }
 
     /// Returns true if the requesting user is a participant in the given chat.
     function isChatParticipant(chatData) {
-      return request.auth.uid in chatData.participants;
+      return isAuthenticated() && request.auth.uid in chatData.participants;
+    }
+
+    /// The set of field names the write is actually changing.
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
     }
 
     // ── Usernames collection (Unique Auth) ──────────────────────────────────
     match /usernames/{username} {
-      // Anyone can check if a username exists
+      // Availability checks happen during sign-up, before the user is
+      // authenticated, so this has to stay publicly readable. Documents hold
+      // only a `uid` — never an email, display name, or any other PII.
       allow read: if true;
-      // Can only claim if they are assigning it to themselves
-      allow create: if request.resource.data.uid == request.auth.uid;
-      // Cannot change a username once claimed
-      allow update: if false;
-      allow delete: if false;
+
+      // Can only claim if they are assigning it to themselves.
+      allow create: if isAuthenticated()
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.keys().hasOnly(['uid']);
+
+      // Cannot change a username once claimed.
+      allow update, delete: if false;
     }
 
     // ── Public Keys collection (E2EE) ───────────────────────────────────────
     match /public_keys/{userId} {
-      // Anyone authenticated can fetch a public key to encrypt a message
+      // Anyone authenticated can fetch a public key to encrypt a message.
       allow read: if isAuthenticated();
-      // Only the owner can upload/update their public key
+      // Only the owner can upload/update their public key.
       allow create, update: if isOwner(userId);
       allow delete: if false;
     }
 
     // ── Users collection ────────────────────────────────────────────────────
-    // users/{userId}
     match /users/{userId} {
-      // Anyone authenticated can read any user profile (for chat list, search)
+      // Anyone authenticated can read any user profile (for chat list, search).
       allow read: if isAuthenticated();
 
-      // Only the user themselves can create or update their own document
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
 
-      // No one can delete user documents via client SDK
+      // A user may only edit their own document, and may never reassign its id
+      // or hand their username to a different account.
+      allow update: if isOwner(userId)
+                    && request.resource.data.id == resource.data.id;
+
+      // No one can delete user documents via the client SDK.
       allow delete: if false;
 
       // ── Subcollection: security (2FA secrets) ─────────────────────────────
       match /security/{document=**} {
-        // Only the owner can read or write their security settings
+        // Only the owner can read or write their security settings.
         allow read, write: if isOwner(userId);
       }
     }
 
     // ── Chats collection ────────────────────────────────────────────────────
-    // chats/{chatId}
     match /chats/{chatId} {
-      // Only participants can read the chat metadata
-      allow read: if isAuthenticated() &&
-                     isChatParticipant(resource.data);
+      // Only participants can read the chat metadata.
+      allow read: if isAuthenticated() && isChatParticipant(resource.data);
 
-      // Either participant can create or update a chat document
-      allow create: if isAuthenticated() &&
-                       request.auth.uid in request.resource.data.participants;
-      allow update: if isAuthenticated() &&
-                       isChatParticipant(resource.data);
+      // The creator must include themselves in the participant list.
+      allow create: if isAuthenticated()
+                    && request.auth.uid in request.resource.data.participants;
+
+      // ── Membership changes ────────────────────────────────────────────
+      //
+      // Compared as sets, because list equality is order-sensitive and a
+      // client rewriting the same members in a different order is a no-op
+      // that should not be rejected.
+
+      function oldMembers() {
+        return resource.data.participants.toSet();
+      }
+
+      function newMembers() {
+        return request.resource.data.participants.toSet();
+      }
+
+      function membershipUnchanged() {
+        return newMembers().hasAll(oldMembers())
+               && oldMembers().hasAll(newMembers());
+      }
+
+      function isGroupChat() {
+        return resource.data.get('isGroup', false) == true;
+      }
+
+      /// A group member may invite others. Nobody may be evicted, and the
+      /// inviter has to still be in the group afterwards.
+      function membersOnlyAdded() {
+        return newMembers().hasAll(oldMembers())
+               && request.auth.uid in request.resource.data.participants;
+      }
+
+      /// A member may remove themselves — and only themselves. The new list
+      /// must be exactly the old one minus the caller.
+      function callerLeftOnly() {
+        return oldMembers().hasAll(newMembers())
+               && !(request.auth.uid in request.resource.data.participants)
+               && newMembers().hasAll(
+                    oldMembers().difference([request.auth.uid].toSet())
+                  );
+      }
+
+      // Participants may update the conversation preview, typing state, unread
+      // counts and group metadata. Membership is otherwise pinned: rewriting
+      // `participants` on a 1-on-1 chat would let anyone add themselves to, or
+      // evict someone from, a private conversation.
+      allow update: if isChatParticipant(resource.data)
+                    && (
+                         membershipUnchanged()
+                         || (isGroupChat()
+                             && (membersOnlyAdded() || callerLeftOnly()))
+                       );
 
       allow delete: if false;
 
       // ── Messages subcollection ───────────────────────────────────────────
-      // chats/{chatId}/messages/{messageId}
       match /messages/{messageId} {
-        // Only participants of the parent chat can read messages
-        allow read: if isAuthenticated() &&
-                       isChatParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data);
+        function parentExists() {
+          return exists(/databases/$(database)/documents/chats/$(chatId));
+        }
 
-        // Only the sender can create a message
-        allow create: if isAuthenticated() &&
-                         request.auth.uid == request.resource.data.senderId;
+        function parentChat() {
+          return get(/databases/$(database)/documents/chats/$(chatId)).data;
+        }
 
-        // Only participants can update (e.g. status changes)
-        allow update: if isAuthenticated() &&
-                         isChatParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data);
+        // A 1-on-1 chat id is the two participant UIDs sorted and joined with
+        // "_" (see ChatRepository.buildChatId), so membership of a chat that
+        // does not exist yet is still provable from the id alone.
+        function isImpliedByChatId() {
+          return request.auth.uid in chatId.split('_');
+        }
+
+        // The parent chat document is created by the same batch that writes the
+        // first message, and rules see pre-batch state — so on a brand-new
+        // conversation `get()` returns null and dereferencing it errors, which
+        // denied both reading and sending. Every new 1-on-1 chat was unusable:
+        // "Failed to load messages" plus a send that could never succeed.
+        // Fall back to the chat id when there is no document to consult yet.
+        // Group chats always have their document created up front, so they
+        // always take the participants branch.
+        function mayAccessChat() {
+          return isAuthenticated()
+                 && (parentExists()
+                       ? isChatParticipant(parentChat())
+                       : isImpliedByChatId());
+        }
+
+        // Only participants of the parent chat can read messages.
+        allow read: if mayAccessChat();
+
+        // Only the sender can create a message, and only inside a chat they
+        // actually belong to.
+        allow create: if mayAccessChat()
+                      && request.auth.uid == request.resource.data.senderId;
+
+        // Participants may mark messages read/delivered and toggle reactions.
+        // Only the original sender may retract their own message. Nobody can
+        // rewrite the body of a message they did not send — previously any
+        // participant could silently edit the other person's words.
+        allow update: if mayAccessChat()
+                      && request.resource.data.senderId == resource.data.senderId
+                      && (
+                           changedKeys().hasOnly(['status', 'reactions'])
+                           || (
+                                request.auth.uid == resource.data.senderId
+                                && changedKeys().hasOnly([
+                                     'status', 'reactions', 'text', 'mediaUrl',
+                                     'edited', 'deletedForEveryone',
+                                     'isEncrypted', 'nonce', 'mac'
+                                   ])
+                              )
+                         );
 
         allow delete: if false;
       }
+    }
+
+    // ── Calls (WebRTC signalling) ───────────────────────────────────────────
+    // This collection previously had no rule at all, which means Firestore
+    // default-denied every read and write and voice/video calling could never
+    // connect in production.
+    match /calls/{callId} {
+      function isCallParty(data) {
+        return isAuthenticated()
+               && (request.auth.uid == data.callerId || request.auth.uid == data.calleeId);
+      }
+
+      allow read: if isCallParty(resource.data);
+      allow create: if isAuthenticated()
+                    && request.auth.uid == request.resource.data.callerId;
+      allow update: if isCallParty(resource.data);
+      allow delete: if isCallParty(resource.data);
+
+      // ICE candidate subcollections exchanged during negotiation.
+      match /{subcollection}/{docId} {
+        allow read, write: if isCallParty(
+          get(/databases/$(database)/documents/calls/$(callId)).data
+        );
+      }
+    }
+
+    // Deny anything not explicitly matched above.
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

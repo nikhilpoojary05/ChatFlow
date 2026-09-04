@@ -24,22 +24,24 @@ class CachedChatModelAdapter extends TypeAdapter<CachedChatModel> {
       lastMessage: fields[4] as String,
       lastMessageTime: fields[5] as DateTime,
       isOtherUserOnline: fields[6] as bool,
-      unreadCount: fields[7] as int,
+      unreadCount: fields[7] == null ? 0 : fields[7] as int,
       typingUsers: (fields[8] as Map?)?.cast<String, bool>(),
-      isPinned: fields[9] as bool,
-      isMuted: fields[10] as bool,
-      isArchived: fields[11] as bool,
+      isPinned: fields[9] == null ? false : fields[9] as bool,
+      isMuted: fields[10] == null ? false : fields[10] as bool,
+      isArchived: fields[11] == null ? false : fields[11] as bool,
       isGroup: fields[12] == null ? false : fields[12] as bool,
       groupName: fields[13] as String?,
       groupPhotoUrl: fields[14] as String?,
       participants: (fields[15] as List?)?.cast<String>(),
+      typingSince: (fields[16] as Map?)?.cast<String, DateTime>(),
+      otherUserLastSeen: fields[17] as DateTime?,
     );
   }
 
   @override
   void write(BinaryWriter writer, CachedChatModel obj) {
     writer
-      ..writeByte(16)
+      ..writeByte(18)
       ..writeByte(0)
       ..write(obj.chatId)
       ..writeByte(1)
@@ -71,7 +73,11 @@ class CachedChatModelAdapter extends TypeAdapter<CachedChatModel> {
       ..writeByte(14)
       ..write(obj.groupPhotoUrl)
       ..writeByte(15)
-      ..write(obj.participants);
+      ..write(obj.participants)
+      ..writeByte(16)
+      ..write(obj.typingSince)
+      ..writeByte(17)
+      ..write(obj.otherUserLastSeen);
   }
 
   @override

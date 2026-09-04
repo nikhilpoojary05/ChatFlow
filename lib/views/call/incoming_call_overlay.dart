@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:real_time_chat/views/call/call_screen.dart';
 import 'package:real_time_chat/core/theme/app_theme.dart';
 import 'package:real_time_chat/providers/call_provider.dart';
 
@@ -13,14 +13,27 @@ class IncomingCallOverlay extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final callState = ref.watch(callProvider);
+    final hasCall = callState.currentCall != null;
+    final isRingingIn = hasCall && callState.isIncoming && !callState.isConnected;
 
     return Stack(
       children: [
         child,
-        if (callState.isIncoming && callState.currentCall != null && !callState.isConnected)
+
+        // An active call is drawn here rather than pushed as a route.
+        //
+        // This overlay wraps the whole app, above the Navigator — which is why
+        // pushing '/call' from it never worked, and why the call screen could
+        // end up buried under this one. Rendering it in the same place the
+        // ringing UI lives removes the ordering problem altogether: exactly one
+        // of the two is on screen, decided by state.
+        if (hasCall && !isRingingIn)
+          const Positioned.fill(child: CallScreen()),
+
+        if (isRingingIn)
           Positioned.fill(
             child: Material(
-              color: Colors.black.withOpacity(0.9),
+              color: Colors.black.withValues(alpha: 0.9),
               child: SafeArea(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -31,7 +44,7 @@ class IncomingCallOverlay extends ConsumerWidget {
                       width: 120,
                       height: 120,
                       decoration: BoxDecoration(
-                        color: AppTheme.primaryColor.withOpacity(0.2),
+                        color: AppTheme.primaryColor.withValues(alpha: 0.2),
                         shape: BoxShape.circle,
                         border: Border.all(color: AppTheme.primaryColor, width: 2),
                       ),
@@ -39,6 +52,8 @@ class IncomingCallOverlay extends ConsumerWidget {
                     ),
                     const SizedBox(height: 24),
                     Text(
+                      // The person calling us — not our own name, which is what
+                      // the old single-name model produced here.
                       callState.currentCall!.callerName,
                       style: const TextStyle(
                         fontSize: 28,
@@ -61,7 +76,7 @@ class IncomingCallOverlay extends ConsumerWidget {
                         // Decline button
                         _CallButton(
                           icon: Icons.call_end,
-                          color: Colors.red,
+                          color: AppTheme.errorColor,
                           label: 'Decline',
                           onTap: () {
                             ref.read(callProvider.notifier).rejectCall();
@@ -70,13 +85,12 @@ class IncomingCallOverlay extends ConsumerWidget {
                         // Accept button
                         _CallButton(
                           icon: callState.currentCall!.hasVideo ? Icons.videocam : Icons.call,
-                          color: Colors.green,
+                          color: AppTheme.successColor,
                           label: 'Accept',
-                          onTap: () async {
-                            await ref.read(callProvider.notifier).answerCall();
-                            if (context.mounted) {
-                              context.push('/call');
-                            }
+                          onTap: () {
+                            // No navigation: answering flips the state, and the
+                            // call UI above takes over.
+                            ref.read(callProvider.notifier).answerCall();
                           },
                         ),
                       ],
@@ -120,7 +134,7 @@ class _CallButton extends StatelessWidget {
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: color.withOpacity(0.4),
+                  color: color.withValues(alpha: 0.4),
                   blurRadius: 16,
                   spreadRadius: 4,
                 ),

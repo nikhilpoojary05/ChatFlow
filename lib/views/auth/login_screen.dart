@@ -43,7 +43,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final isLoading = authState.isLoading;
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.background(context),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
@@ -53,27 +53,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               // ── Logo ───────────────────────────────────────────────────────
               Center(
                 child: Container(
-                  width: 80,
-                  height: 80,
+                  width: 104,
+                  height: 104,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppTheme.primaryColor, AppTheme.primaryVariant],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(24),
+                    shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: AppTheme.primaryColor.withOpacity(0.3),
-                        blurRadius: 20,
-                        offset: const Offset(0, 10),
+                        color: AppTheme.primaryColor.withValues(alpha: 0.25),
+                        blurRadius: 36,
+                        spreadRadius: 2,
                       ),
                     ],
                   ),
-                  child: const Icon(
-                    Icons.chat_bubble_rounded,
-                    color: Colors.white,
-                    size: 40,
+                  child: Image.asset(
+                    'assets/icons/konvo_mark.png',
+                    width: 104,
+                    height: 104,
+                    filterQuality: FilterQuality.high,
                   ),
                 ).animate().fadeIn(duration: 500.ms).scale(),
               ),
@@ -83,18 +79,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               Text(
                 'Welcome Back',
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                style: Theme.of(context).textTheme.displaySmall?.copyWith(
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.onSurfaceLight,
+                      letterSpacing: -0.8,
+                      color: AppTheme.onSurface(context),
                     ),
               ).animate().fadeIn(delay: 200.ms).slideY(begin: 0.2),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
 
               Text(
                 'Sign in to continue',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppTheme.onSurfaceMutedLight,
+                      color: AppTheme.onSurfaceMuted(context),
                     ),
               ).animate().fadeIn(delay: 300.ms).slideY(begin: 0.2),
               const SizedBox(height: 40),
@@ -139,9 +136,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     borderRadius: BorderRadius.circular(16),
                   ),
                   elevation: 4,
-                  shadowColor: AppTheme.primaryColor.withOpacity(0.4),
+                  shadowColor: AppTheme.primaryColor.withValues(alpha: 0.4),
                 ),
-                child: const Text(
+                child: Text(
                   'Login',
                   style: TextStyle(
                     fontSize: 16,
@@ -160,12 +157,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     child: Text(
                       'OR',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppTheme.onSurfaceMutedLight,
+                            color: AppTheme.onSurfaceMuted(context),
                             fontWeight: FontWeight.w600,
                           ),
                     ),
                   ),
-                  const Expanded(child: Divider()),
+                  Expanded(child: Divider()),
                 ],
               ).animate().fadeIn(delay: 700.ms),
               const SizedBox(height: 24),
@@ -186,24 +183,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     color: AppTheme.primaryColor,
                   ),
                 ),
-                label: const Text(
+                label: Text(
                   'Continue with Google',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.onSurfaceLight,
+                    color: AppTheme.onSurface(context),
                   ),
                 ),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(56),
-                  backgroundColor: AppTheme.surfaceLight,
-                  side: const BorderSide(color: AppTheme.borderLight),
+                  backgroundColor: AppTheme.surface(context),
+                  side: BorderSide(color: AppTheme.border(context)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
               ).animate().fadeIn(delay: 800.ms).slideY(begin: 0.2),
-              const SizedBox(height: 32),
+              SizedBox(height: 32),
 
               // ── Register Link ──────────────────────────────────────────────
               Row(
@@ -211,7 +208,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 children: [
                   Text(
                     "Don't have an account?",
-                    style: TextStyle(color: AppTheme.onSurfaceMutedLight),
+                    style: TextStyle(color: AppTheme.onSurfaceMuted(context)),
                   ),
                   TextButton(
                     onPressed: () {

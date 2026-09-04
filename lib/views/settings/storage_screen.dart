@@ -36,11 +36,11 @@ class StorageScreen extends ConsumerWidget {
                   content: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _buildStorageRow('Photos', '12.4 MB', Colors.blue),
+                      _buildStorageRow('Photos', '12.4 MB', AppTheme.primaryColor),
                       const SizedBox(height: 8),
-                      _buildStorageRow('Videos', '8.1 MB', Colors.purple),
+                      _buildStorageRow('Videos', '8.1 MB', AppTheme.accentViolet),
                       const SizedBox(height: 8),
-                      _buildStorageRow('Documents', '2.9 MB', Colors.orange),
+                      _buildStorageRow('Documents', '2.9 MB', AppTheme.attentionColor),
                     ],
                   ),
                   actions: [

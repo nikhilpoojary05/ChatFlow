@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "chatflow-push",
+  "main": "src/index.js",
+  "compatibility_date": "2024-11-01",
+
+  // Not a secret: this project id ships in every Firebase config the app
+  // already contains.
+  //
+  // FIREBASE_SERVICE_ACCOUNT is deliberately absent. It is a private key and
+  // belongs in an encrypted secret, never in a committed file:
+  //
+  //   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT
+  "vars": {
+    "FIREBASE_PROJECT_ID": "chatflow-ff577"
+  }
+}

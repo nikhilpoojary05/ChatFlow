@@ -1,0 +1,18 @@
+# Copy to android/key.properties and fill in with your own values.
+#
+# key.properties is gitignored — it holds the passwords to your upload key and
+# must never be committed. Losing this file (or the .jks it points at) means you
+# can no longer publish updates to an existing Play listing, so back both up
+# somewhere durable.
+#
+# Generate the keystore first:
+#
+#   keytool -genkey -v -keystore %USERPROFILE%\upload-keystore.jks \
+#     -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+#
+# storeFile takes an absolute path, with forward slashes even on Windows.
+
+storeFile=C:/Users/<you>/upload-keystore.jks
+storePassword=<store password you chose>
+keyAlias=upload
+keyPassword=<key password you chose>

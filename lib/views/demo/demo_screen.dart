@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:real_time_chat/core/theme/app_theme.dart';
-import 'package:real_time_chat/core/utils/app_date_utils.dart';
-import 'package:real_time_chat/views/shared/user_avatar.dart';
 
 // ── Mock data ─────────────────────────────────────────────────────────────────
 
@@ -139,14 +137,14 @@ class _DemoHomeScreenState extends State<DemoHomeScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            const Text('ChatFlow'),
+            const Text('Konvo'),
             const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: AppTheme.secondaryColor.withOpacity(0.15),
+                color: AppTheme.secondaryColor.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.secondaryColor.withOpacity(0.4)),
+                border: Border.all(color: AppTheme.secondaryColor.withValues(alpha: 0.4)),
               ),
               child: const Text(
                 'DEMO',
@@ -457,7 +455,7 @@ class _DemoChatScreenState extends State<DemoChatScreen> {
               color: AppTheme.borderLight,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.2),
+                  color: Colors.black.withValues(alpha: 0.2),
                   blurRadius: 8,
                   offset: const Offset(0, -2),
                 ),
@@ -573,7 +571,7 @@ class _DemoBubble extends StatelessWidget {
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.15),
+              color: Colors.black.withValues(alpha: 0.15),
               blurRadius: 6,
               offset: const Offset(0, 2),
             ),
@@ -668,12 +666,12 @@ class _ImageBubble extends StatelessWidget {
                 children: [
                   Icon(Icons.image_rounded,
                       size: 48,
-                      color: Colors.white.withOpacity(0.7)),
+                      color: Colors.white.withValues(alpha: 0.7)),
                   const SizedBox(height: 8),
                   Text(
                     '📷 Photo',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.8),
+                      color: Colors.white.withValues(alpha: 0.8),
                       fontSize: 13,
                     ),
                   ),
@@ -687,7 +685,7 @@ class _ImageBubble extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.55),
+                color: Colors.black.withValues(alpha: 0.55),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
@@ -716,7 +714,7 @@ class _MockAvatar extends StatelessWidget {
       children: [
         CircleAvatar(
           radius: radius,
-          backgroundColor: user.color.withOpacity(0.2),
+          backgroundColor: user.color.withValues(alpha: 0.2),
           child: Text(
             user.initials,
             style: TextStyle(

@@ -2,7 +2,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:real_time_chat/models/user_model.dart';
 import 'package:real_time_chat/repositories/auth_repository.dart';
+import 'package:real_time_chat/repositories/chat_repository.dart';
 import 'package:real_time_chat/providers/notification_provider.dart';
+import 'package:real_time_chat/services/hive_service.dart';
+import 'package:real_time_chat/services/lifecycle_service.dart';
 
 // ── Repository provider ────────────────────────────────────────────────────
 
@@ -35,6 +38,30 @@ final currentUserProvider = StreamProvider<UserModel?>((ref) {
     loading: () => const Stream.empty(),
     error: (_, __) => const Stream.empty(),
   );
+});
+
+// ── Presence ───────────────────────────────────────────────────────────────
+
+/// Keeps the signed-in user's online status current for as long as they are
+/// signed in.
+///
+/// [LifecycleService] was fully implemented but never instantiated anywhere, so
+/// `isOnline` was only ever set true at sign-in and false at explicit sign-out
+/// — anyone who simply closed the app stayed "Online" indefinitely. Watching
+/// this provider from the app root fixes that: the observer is registered when
+/// a user appears and torn down (marking them offline) when they leave.
+final presenceProvider = Provider<LifecycleService?>((ref) {
+  final user = ref.watch(authStateProvider).valueOrNull;
+  if (user == null) return null;
+
+  final service = LifecycleService(
+    authRepository: ref.read(authRepositoryProvider),
+    userId: user.uid,
+  );
+  service.start();
+
+  ref.onDispose(service.stop);
+  return service;
 });
 
 // ── Auth notifier ──────────────────────────────────────────────────────────
@@ -97,9 +124,15 @@ class AuthNotifier extends AsyncNotifier<void> {
   /// Signs the user out.
   Future<void> signOut() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(
-      () => ref.read(authRepositoryProvider).signOut(),
-    );
+    state = await AsyncValue.guard(() async {
+      await ref.read(authRepositoryProvider).signOut();
+      // Wipe the offline cache too. Without this the next person to sign in on
+      // this device briefly saw the previous user's conversations rendered
+      // from Hive before Firestore replaced them.
+      await HiveService.clearAll();
+      ChatRepository.clearUserCache();
+      ref.read(session2FaVerifiedProvider.notifier).state = false;
+    });
   }
 
   /// Blocks a user.

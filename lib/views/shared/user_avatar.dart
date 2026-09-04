@@ -42,7 +42,7 @@ class UserAvatar extends StatelessWidget {
           ),
           child: CircleAvatar(
             radius: radius,
-            backgroundColor: AppTheme.primaryColor.withOpacity(0.3),
+            backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.3),
             child: photoUrl.isNotEmpty
                 ? ClipOval(
                     child: CachedNetworkImage(

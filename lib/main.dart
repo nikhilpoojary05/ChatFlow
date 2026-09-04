@@ -1,4 +1,9 @@
+import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -16,54 +21,194 @@ import 'package:real_time_chat/views/call/incoming_call_overlay.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:real_time_chat/providers/theme_provider.dart';
 import 'package:real_time_chat/providers/notification_provider.dart';
+import 'package:real_time_chat/providers/auth_provider.dart';
 
 /// Whether Firebase was successfully initialised.
 /// When false the app runs in UI-preview mode (no backend).
 bool kFirebaseReady = false;
 
+/// How far startup got, for the watchdog below to report.
+String _startupStage = 'starting up';
+
+/// Set once the app has been handed to the framework.
+bool _appLaunched = false;
+
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  // In a release build Flutter's default ErrorWidget is a bare grey box, so a
+  // widget that throws during build shows up as a blank screen with no clue as
+  // to why. Replace it with something that actually names the failure — a
+  // release crash on a device you can't attach a debugger to is otherwise
+  // almost impossible to diagnose.
+  ErrorWidget.builder = (details) => _FatalErrorScreen(
+        title: 'Something broke while drawing the screen',
+        detail: details.exceptionAsString(),
+      );
 
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
-
-  // ── Hive & SharedPrefs ────────────────────────────────────────────────────
-  await Hive.initFlutter();
-  await HiveService.init();
-  final sharedPrefs = await SharedPreferences.getInstance();
-
-  // ── Firebase (gracefully skipped if not configured yet) ─────────────────
-  try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
+  // Startup watchdog.
+  //
+  // The error screen above only catches things that *throw*. Startup can also
+  // simply never finish — a plugin waiting on a platform channel that never
+  // answers, or a disk read that hangs — and the result is a blank screen with
+  // nothing logged at all: indistinguishable from a crash, and far harder to
+  // chase. If the app has not launched in time, say where it stopped.
+  Timer(const Duration(seconds: 12), () {
+    if (_appLaunched) return;
+    runApp(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: _FatalErrorScreen(
+          title: 'Konvo is stuck starting',
+          detail: 'It stopped responding at: $_startupStage\n\n'
+              'This step never finished and never failed, so there is no error '
+              'to report. Send this screen on and it can be traced from here.',
+        ),
+      ),
     );
-    // Background message handler only supported on Android/iOS, not web
-    if (!kIsWeb) {
-      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-    }
-    kFirebaseReady = true;
-    debugPrint('[Firebase] Initialised successfully ✅');
-  } catch (e) {
-    // Firebase not yet configured — run in UI preview mode.
-    // To fix: add google-services.json and fill in lib/firebase_options.dart
-    debugPrint('[Firebase] Not configured — running in UI preview mode. Error: $e');
-    kFirebaseReady = false;
-  }
+  });
 
-  runApp(
-    ProviderScope(
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(sharedPrefs),
-      ],
-      child: const ChatFlowApp(),
-    ),
-  );
+  try {
+    _startupStage = 'initialising Flutter';
+    WidgetsFlutterBinding.ensureInitialized();
+
+    _startupStage = 'setting screen orientation';
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+
+    // ── Hive & SharedPrefs ──────────────────────────────────────────────────
+    _startupStage = 'opening the local database';
+    await Hive.initFlutter();
+    await HiveService.init();
+
+    _startupStage = 'reading saved settings';
+    final sharedPrefs = await SharedPreferences.getInstance();
+
+    // ── Firebase (gracefully skipped if not configured yet) ───────────────
+    _startupStage = 'connecting to Firebase';
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      // Background message handler only supported on Android/iOS, not web
+      if (!kIsWeb) {
+        FirebaseMessaging.onBackgroundMessage(
+            firebaseMessagingBackgroundHandler);
+      }
+      // Firestore keeps a local cache, applies writes to it immediately, and
+      // retries them itself once a connection returns. That is the offline
+      // outbox — declared explicitly rather than relying on platform defaults,
+      // which differ between mobile and web.
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: true,
+        cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+      );
+
+      kFirebaseReady = true;
+      debugPrint('[Firebase] Initialised successfully ✅');
+
+      // Report crashes and uncaught errors.
+      //
+      // Every bug in this app so far surfaced only because someone described
+      // it or sent a screenshot, which catches nothing that happens when
+      // nobody is looking. Crashlytics is free on the Spark plan.
+      if (!kIsWeb) {
+        final crashlytics = FirebaseCrashlytics.instance;
+        FlutterError.onError = (details) {
+          FlutterError.presentError(details);
+          crashlytics.recordFlutterFatalError(details);
+        };
+        // Errors thrown outside the Flutter framework — async gaps, platform
+        // channels — which otherwise vanish silently in a release build.
+        PlatformDispatcher.instance.onError = (error, stack) {
+          crashlytics.recordError(error, stack, fatal: true);
+          return true;
+        };
+      }
+    } catch (e) {
+      // Firebase not yet configured — run in UI preview mode.
+      // To fix: add google-services.json and fill in lib/firebase_options.dart
+      debugPrint(
+          '[Firebase] Not configured — running in UI preview mode. Error: $e');
+      kFirebaseReady = false;
+    }
+
+    _startupStage = 'building the interface';
+    _appLaunched = true;
+    runApp(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(sharedPrefs),
+        ],
+        child: const KonvoApp(),
+      ),
+    );
+  } catch (e, stack) {
+    _appLaunched = true;
+    // Anything thrown before runApp leaves the engine with nothing to draw,
+    // which is indistinguishable from a hang. Put the reason on screen.
+    debugPrint('[Startup] Fatal while $_startupStage: $e\n$stack');
+    runApp(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: _FatalErrorScreen(
+          title: 'Konvo could not start',
+          detail: 'Failed while $_startupStage.\n\n$e\n\n$stack',
+        ),
+      ),
+    );
+  }
 }
 
-class ChatFlowApp extends ConsumerWidget {
-  const ChatFlowApp({super.key});
+/// Last-resort diagnostic screen. Deliberately plain: it must not depend on
+/// theming, fonts, or providers, since any of those may be what failed.
+class _FatalErrorScreen extends StatelessWidget {
+  const _FatalErrorScreen({required this.title, required this.detail});
+
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Container(
+        color: const Color(0xFF1C1C1E),
+        padding: const EdgeInsets.fromLTRB(20, 64, 20, 24),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.error_outline, color: Color(0xFFFF3B30), size: 40),
+              const SizedBox(height: 16),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 16),
+              SelectableText(
+                detail,
+                style: const TextStyle(
+                  color: Color(0xFFFF9F9F),
+                  fontSize: 12,
+                  height: 1.5,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class KonvoApp extends ConsumerWidget {
+  const KonvoApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -71,13 +216,17 @@ class ChatFlowApp extends ConsumerWidget {
     // This will prompt for permissions on iOS/Android.
     if (kFirebaseReady) {
       ref.watch(notificationInitProvider);
+      // Keeps online/lastSeen current for the signed-in user.
+      ref.watch(presenceProvider);
+      // Keeps the FCM token current, which a reinstall always invalidates.
+      ref.watch(fcmRegistrationProvider);
     }
     final themeMode = ref.watch(themeProvider);
 
     // If Firebase isn't ready, show fully interactive demo UI with mock data
     if (!kFirebaseReady) {
       return MaterialApp(
-        title: 'ChatFlow — Demo',
+        title: 'Konvo — Demo',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
@@ -87,8 +236,17 @@ class ChatFlowApp extends ConsumerWidget {
     }
 
     final router = ref.watch(routerProvider);
+
+    // Tapping a notification opens the conversation it came from. The route
+    // takes the chat id straight from the path, so no `extra` is needed here.
+    ref.listen<AsyncValue<String>>(notificationOpenChatProvider, (_, next) {
+      final chatId = next.valueOrNull;
+      if (chatId == null || chatId.isEmpty) return;
+      router.push('/chat/$chatId');
+    });
+
     return MaterialApp.router(
-      title: 'ChatFlow',
+      title: 'Konvo',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
@@ -99,178 +257,6 @@ class ChatFlowApp extends ConsumerWidget {
           child: child ?? const SizedBox.shrink(),
         );
       },
-    );
-  }
-}
-
-// ── Firebase Setup Screen (shown when google-services.json is missing) ──────
-
-class _FirebaseSetupScreen extends StatelessWidget {
-  const _FirebaseSetupScreen();
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.surfaceLight,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // App icon
-              Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
-                  gradient: AppTheme.primaryGradient,
-                  borderRadius: BorderRadius.circular(28),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.primaryColor.withOpacity(0.5),
-                      blurRadius: 32,
-                      spreadRadius: 4,
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.chat_rounded,
-                  color: Colors.white,
-                  size: 52,
-                ),
-              ),
-              const SizedBox(height: 32),
-              Text(
-                'ChatFlow',
-                style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1,
-                    ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Almost ready!',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      color: AppTheme.secondaryColor,
-                    ),
-              ),
-              const SizedBox(height: 32),
-
-              // Steps card
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: AppTheme.borderLight,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: AppTheme.primaryColor.withOpacity(0.3),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '🔧 Firebase Setup Required',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: AppTheme.secondaryColor,
-                          ),
-                    ),
-                    const SizedBox(height: 16),
-                    _Step(
-                      number: '1',
-                      text: 'Go to console.firebase.google.com',
-                    ),
-                    _Step(
-                      number: '2',
-                      text: 'Create a project → Add Android app\n'
-                          'Package: com.example.real_time_chat',
-                    ),
-                    _Step(
-                      number: '3',
-                      text: 'Download google-services.json\n'
-                          '→ place in android/app/',
-                    ),
-                    _Step(
-                      number: '4',
-                      text: 'Enable Auth (Google), Firestore,\n'
-                          'Storage & Cloud Messaging',
-                    ),
-                    _Step(
-                      number: '5',
-                      text: 'Fill in lib/firebase_options.dart\n'
-                          'with your project values',
-                    ),
-                    _Step(
-                      number: '6',
-                      text: 'Run: flutter run',
-                      isLast: true,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'The app UI and all features are fully built.\nJust connect Firebase to go live! 🚀',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppTheme.onSurfaceMutedLight,
-                      height: 1.6,
-                    ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Step extends StatelessWidget {
-  const _Step({
-    required this.number,
-    required this.text,
-    this.isLast = false,
-  });
-
-  final String number;
-  final String text;
-  final bool isLast;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: isLast ? 0 : 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: const BoxDecoration(
-              gradient: AppTheme.primaryGradient,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              number,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    height: 1.5,
-                  ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

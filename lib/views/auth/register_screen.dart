@@ -32,12 +32,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.background(context),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppTheme.onSurfaceLight),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, color: AppTheme.onSurface(context)),
           onPressed: () => context.pop(),
         ),
       ),
@@ -51,17 +51,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 'Create Account',
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.onSurfaceLight,
+                  color: AppTheme.onSurface(context),
                 ),
               ).animate().fadeIn().slideY(begin: 0.2),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               Text(
                 'Sign up to get started',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppTheme.onSurfaceMutedLight,
+                  color: AppTheme.onSurfaceMuted(context),
                 ),
               ).animate().fadeIn(delay: 100.ms).slideY(begin: 0.2),
-              const SizedBox(height: 32),
+              SizedBox(height: 32),
 
               // Profile Image Circle
               Center(
@@ -71,18 +71,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       width: 100,
                       height: 100,
                       decoration: BoxDecoration(
-                        color: AppTheme.surfaceLight,
+                        color: AppTheme.surface(context),
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppTheme.borderLight, width: 2),
+                        border: Border.all(color: AppTheme.border(context), width: 2),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.05),
+                            color: Colors.black.withValues(alpha: 0.05),
                             blurRadius: 10,
-                            offset: const Offset(0, 4),
+                            offset: Offset(0, 4),
                           ),
                         ],
                       ),
-                      child: const Icon(Icons.person_outline, size: 48, color: AppTheme.onSurfaceMutedLight),
+                      child: Icon(Icons.person_outline, size: 48, color: AppTheme.onSurfaceMuted(context)),
                     ),
                     Positioned(
                       bottom: 0,
@@ -92,7 +92,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         decoration: BoxDecoration(
                           color: AppTheme.primaryColor,
                           shape: BoxShape.circle,
-                          border: Border.all(color: AppTheme.surfaceLight, width: 2),
+                          border: Border.all(color: AppTheme.surface(context), width: 2),
                         ),
                         child: const Icon(Icons.camera_alt, color: Colors.white, size: 16),
                       ),
@@ -100,9 +100,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   ],
                 ),
               ).animate().fadeIn(delay: 200.ms).scale(),
-              
+
               const SizedBox(height: 32),
-              
+
               Form(
                 key: _formKey,
                 child: Column(
@@ -116,7 +116,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       validator: (value) => value == null || value.trim().isEmpty ? 'Please enter your name' : null,
                     ).animate().fadeIn(delay: 300.ms).slideY(begin: 0.2),
                     const SizedBox(height: 16),
-                    
+
                     TextFormField(
                       controller: _emailController,
                       decoration: const InputDecoration(
@@ -131,7 +131,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       },
                     ).animate().fadeIn(delay: 400.ms).slideY(begin: 0.2),
                     const SizedBox(height: 16),
-                    
+
                     TextFormField(
                       controller: _usernameController,
                       decoration: const InputDecoration(
@@ -150,7 +150,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       },
                     ).animate().fadeIn(delay: 450.ms).slideY(begin: 0.2),
                     const SizedBox(height: 16),
-                    
+
                     TextFormField(
                       controller: _passwordController,
                       decoration: const InputDecoration(
@@ -164,7 +164,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
               ),
               const SizedBox(height: 32),
-              
+
               Consumer(
                 builder: (context, ref, child) {
                   final authState = ref.watch(authNotifierProvider);
@@ -201,7 +201,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       minimumSize: const Size.fromHeight(56),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       elevation: 4,
-                      shadowColor: AppTheme.primaryColor.withOpacity(0.4),
+                      shadowColor: AppTheme.primaryColor.withValues(alpha: 0.4),
                     ),
                     child: isLoading
                         ? const SizedBox(
