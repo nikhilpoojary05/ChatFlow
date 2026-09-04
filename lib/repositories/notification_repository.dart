@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' show Color;
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:real_time_chat/firebase_options.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -15,6 +17,23 @@ import 'package:real_time_chat/services/chat_prefs_service.dart';
 /// Must be a top-level function (not a class method).
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  // This runs in a separate isolate with nothing initialised: not Firebase,
+  // not the notifications plugin, none of the channels. main() ran in a
+  // different isolate and none of its work is visible here.
+  //
+  // That is why an incoming call only ever appeared with the app already open.
+  // With the app backgrounded or killed, onMessage never fires and this handler
+  // is the only thing that runs — and it went straight to showIncomingCall on a
+  // NotificationRepository whose FlutterLocalNotificationsPlugin had never been
+  // initialised, so the show() call could not display anything. On a cold start
+  // it would not get that far, because Firebase itself was not initialised.
+  try {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  } catch (e) {
+    // Already initialised for this isolate: harmless, keep going.
+    debugPrint('[FCM] Background Firebase init: $e');
+  }
+
   debugPrint('[FCM] Background message received: ${message.messageId}');
 
   // A call push carries no notification payload — it is data-only, precisely so
@@ -100,13 +119,19 @@ class NotificationRepository {
     // Calls get their own channel at max importance. Android only allows a
     // full-screen notification — the kind that takes over the lock screen —
     // from a channel declared this way.
-    const callChannel = AndroidNotificationChannel(
+    // Sound and vibration belong to the channel on Android 8 and later — a
+    // notification cannot override them. They were off here because the app
+    // plays its own ringtone, which holds only while the app is running. With
+    // the screen off and the app closed, this channel is the only thing that
+    // can ring, so it must do it itself.
+    final callChannel = AndroidNotificationChannel(
       AppConstants.callChannelId,
       AppConstants.callChannelName,
       description: AppConstants.callChannelDesc,
       importance: Importance.max,
-      playSound: false, // The app plays the ringtone itself.
-      enableVibration: false,
+      playSound: true,
+      enableVibration: true,
+      vibrationPattern: _callVibration,
     );
 
     final android = _localNotifications.resolvePlatformSpecificImplementation<
@@ -123,6 +148,7 @@ class NotificationRepository {
       // Tapping a notification we raised ourselves while the app was open.
       onDidReceiveNotificationResponse: _handleNotificationResponse,
     );
+    _localsReady = true;
 
     // The background handler is registered from main() (guarded for web, where
     // it is unsupported) — registering it a second time here would have thrown
@@ -211,6 +237,12 @@ class NotificationRepository {
   /// wakes the phone; opening it hands over to the normal in-app call UI,
   /// which finds the ringing call already waiting in Firestore.
   Future<void> showIncomingCall(Map<String, dynamic> data) async {
+    // Reached from two places with completely different setup: the foreground
+    // path, where initialize() has already run, and the background isolate,
+    // where nothing has. Preparing here rather than assuming is what makes the
+    // background case work at all.
+    await _ensureLocalNotificationsReady();
+
     final callerName = (data['callerName'] as String?) ?? 'Someone';
     final hasVideo = data['hasVideo'] == 'true';
 
@@ -263,6 +295,42 @@ class NotificationRepository {
         ),
       ),
     );
+  }
+
+  /// Whether this isolate's plugin has been initialised.
+  static bool _localsReady = false;
+
+  /// Brings the local-notifications plugin up in whichever isolate we are in.
+  ///
+  /// Cheap and idempotent, so the foreground path calling it again costs
+  /// nothing. Creating the channels here too covers the case where a call
+  /// arrives before the user has ever opened the app.
+  Future<void> _ensureLocalNotificationsReady() async {
+    if (_localsReady) return;
+
+    final android = _localNotifications.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+
+    await android?.createNotificationChannel(
+      AndroidNotificationChannel(
+        AppConstants.callChannelId,
+        AppConstants.callChannelName,
+        description: AppConstants.callChannelDesc,
+        importance: Importance.max,
+        playSound: true,
+        enableVibration: true,
+        vibrationPattern: _callVibration,
+      ),
+    );
+
+    await _localNotifications.initialize(
+      const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      ),
+      onDidReceiveNotificationResponse: _handleNotificationResponse,
+    );
+
+    _localsReady = true;
   }
 
   /// Identifies the buttons on a message notification.

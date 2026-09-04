@@ -45,7 +45,15 @@ class AppConstants {
 
   // Calls need their own channel: Android only permits a full-screen
   // notification from a channel declared at max importance.
-  static const String callChannelId = 'incoming_calls';
+  /// Bumped from 'incoming_calls'.
+  ///
+  /// Android freezes a notification channel's sound, vibration and importance
+  /// the moment it is first created; later changes to those fields are ignored
+  /// for anyone who already has the app. The original channel was created with
+  /// sound and vibration off, on the assumption that the app plays its own
+  /// ringtone — which it cannot do when it is not running. A new id is the only
+  /// way to ship different settings to an existing install.
+  static const String callChannelId = 'incoming_calls_v2';
   static const String callChannelName = 'Incoming Calls';
   static const String callChannelDesc =
       'Ringing for incoming voice and video calls';
