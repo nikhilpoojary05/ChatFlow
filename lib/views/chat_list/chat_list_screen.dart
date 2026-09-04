@@ -1,3 +1,4 @@
+import 'package:real_time_chat/services/call_permission_service.dart';
 import 'package:real_time_chat/services/chat_prefs_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:real_time_chat/views/shared/offline_banner.dart';
@@ -89,6 +90,11 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
     super.initState();
     _check2FA();
 
+    // Android 14 installs this app with full-screen-intent permission denied,
+    // and a denied permission does not announce itself — calls just quietly
+    // stop appearing on a locked phone. Ask once, where the user can act on it.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkCallPermission());
+
     // Start pulling recent video and voice notes onto the device while the
     // user is still reading the list, so opening a chat does not begin with a
     // spinner over media they already received.
@@ -99,6 +105,27 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
 
   void _refresh() {
     if (mounted) setState(() {});
+  }
+
+  /// Prompts once if calls cannot take over the screen.
+  Future<void> _checkCallPermission() async {
+    if (await CallPermissionService.canShowFullScreenCalls()) return;
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text(
+          'Calls cannot show on your lock screen until you allow full-screen '
+          'notifications.',
+        ),
+        duration: const Duration(seconds: 8),
+        behavior: SnackBarBehavior.floating,
+        action: SnackBarAction(
+          label: 'Allow',
+          onPressed: CallPermissionService.openSettings,
+        ),
+      ),
+    );
   }
 
   @override

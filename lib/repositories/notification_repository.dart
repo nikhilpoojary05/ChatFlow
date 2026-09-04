@@ -441,10 +441,34 @@ class NotificationRepository {
     return payload;
   }
 
+  /// The signed-in user, waiting for auth to restore if it has not yet.
+  ///
+  /// `currentUser` is populated asynchronously after Firebase.initializeApp,
+  /// and a background isolate reaches these actions immediately after
+  /// initialising. Reading it synchronously therefore returned null, and both
+  /// Reply and Mark as read gave up at their first line without a trace - the
+  /// buttons were wired correctly and simply had no user to act as.
+  Future<String?> _awaitUid() async {
+    final auth = FirebaseAuth.instance;
+    final immediate = auth.currentUser?.uid;
+    if (immediate != null) return immediate;
+
+    try {
+      final user = await auth
+          .authStateChanges()
+          .firstWhere((u) => u != null)
+          .timeout(const Duration(seconds: 8));
+      return user?.uid;
+    } catch (e) {
+      debugPrint('[Push] no signed-in user in this isolate: $e');
+      return null;
+    }
+  }
+
   /// Sends a reply typed straight into the notification shade.
   Future<void> _replyFromNotification(String chatId, String text) async {
     try {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
+      final uid = await _awaitUid();
       if (uid == null) return;
 
       // Written through Firestore directly rather than the repository, because
@@ -502,7 +526,7 @@ class NotificationRepository {
   /// is not even the right field — it is `unreadCounts`, plural.
   Future<void> _markReadFromNotification(String chatId) async {
     try {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
+      final uid = await _awaitUid();
       if (uid == null) return;
 
       await ChatRepository().markMessagesAsRead(
