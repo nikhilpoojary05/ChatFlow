@@ -1,3 +1,4 @@
+import 'package:real_time_chat/services/media_saver.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:real_time_chat/core/config/cloudinary_config.dart';
@@ -100,6 +101,20 @@ class _FullScreenImageView extends StatelessWidget {
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.of(context).pop(),
         ),
+        actions: [
+          // Until now a received photo could only be viewed inside the app.
+          // This copies it into the phone's own gallery, where Photos and the
+          // file manager can see it and where it outlives the app.
+          IconButton(
+            icon: const Icon(Icons.download_rounded),
+            tooltip: 'Save to gallery',
+            onPressed: () => MediaSaver.save(
+              context,
+              url: mediaUrl,
+              isVideo: false,
+            ),
+          ),
+        ],
       ),
       body: Hero(
         tag: 'media_$messageId',

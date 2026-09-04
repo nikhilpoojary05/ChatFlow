@@ -551,20 +551,34 @@ class _StatusIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color getIconColor() {
-      if (status == MessageStatus.read) {
-        return lightText ? Colors.blue : Colors.white;
-      }
-      return lightText ? Colors.white70 : Colors.white70;
+    // A read receipt used to be Colors.blue, drawn on a blue gradient bubble.
+    // It was the same colour as the thing behind it, so "seen" and "delivered"
+    // were indistinguishable — the tick was there, it just could not be seen.
+    //
+    // A literally blue tick cannot work on a blue bubble. Contrast carries the
+    // distinction instead: read is full-strength and a touch larger, while
+    // sent and delivered are held back. Against this gradient that reads at a
+    // glance, which is the entire job of a receipt.
+    final isRead = status == MessageStatus.read;
+
+    final Color color;
+    if (lightText) {
+      color = isRead ? Colors.white : Colors.white.withValues(alpha: 0.62);
+    } else {
+      color = isRead
+          ? AppTheme.primaryColor
+          : AppTheme.onSurfaceMuted(context);
     }
+
+    final size = isRead ? 16.0 : 14.0;
 
     switch (status) {
       case MessageStatus.sent:
-        return Icon(Icons.check_rounded, size: 14, color: getIconColor());
+        return Icon(Icons.check_rounded, size: size, color: color);
       case MessageStatus.delivered:
-        return Icon(Icons.done_all_rounded, size: 14, color: getIconColor());
+        return Icon(Icons.done_all_rounded, size: size, color: color);
       case MessageStatus.read:
-        return Icon(Icons.done_all_rounded, size: 14, color: getIconColor());
+        return Icon(Icons.done_all_rounded, size: size, color: color);
     }
   }
 }

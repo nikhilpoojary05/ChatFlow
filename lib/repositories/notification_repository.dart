@@ -1,11 +1,15 @@
-import 'package:real_time_chat/services/chat_prefs_service.dart';
 import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' show Color;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:real_time_chat/repositories/chat_repository.dart';
 import 'package:real_time_chat/core/constants/app_constants.dart';
+import 'package:real_time_chat/services/chat_prefs_service.dart';
 
 /// Top-level FCM background message handler.
 /// Must be a top-level function (not a class method).
@@ -117,8 +121,7 @@ class NotificationRepository {
     await _localNotifications.initialize(
       initSettings,
       // Tapping a notification we raised ourselves while the app was open.
-      onDidReceiveNotificationResponse: (response) =>
-          _handleNotificationTap(response.payload),
+      onDidReceiveNotificationResponse: _handleNotificationResponse,
     );
 
     // The background handler is registered from main() (guarded for web, where
@@ -231,10 +234,195 @@ class NotificationRepository {
           autoCancel: false,
           timeoutAfter: 45000,
           icon: '@mipmap/ic_launcher',
+          // Ring rather than buzz once, and keep ringing: a call the user is
+          // not already looking at needs to survive being in a pocket.
+          playSound: true,
+          enableVibration: true,
+          vibrationPattern: _callVibration,
+          // Answer and decline without unlocking. The full-screen intent still
+          // takes over the screen when the phone is idle, but on a phone
+          // already in use the notification is what the user gets, and it had
+          // no way to accept a call at all.
+          actions: <AndroidNotificationAction>[
+            const AndroidNotificationAction(
+              _callDeclineAction,
+              'Decline',
+              titleColor: Color(0xFFF0475A),
+              showsUserInterface: false,
+              cancelNotification: true,
+            ),
+            const AndroidNotificationAction(
+              _callAnswerAction,
+              'Answer',
+              titleColor: Color(0xFF22C55E),
+              // Brings the app forward so the call UI can take over.
+              showsUserInterface: true,
+              cancelNotification: true,
+            ),
+          ],
         ),
       ),
     );
   }
+
+  /// Identifies the buttons on a message notification.
+  static const String _replyAction = 'msg_reply';
+  static const String _markReadAction = 'msg_mark_read';
+  static const String _muteAction = 'msg_mute';
+
+  /// Key the inline reply text arrives under.
+  static const String _replyInputKey = 'reply_text';
+
+  /// Handles a tap on a notification or on one of its buttons.
+  ///
+  /// Previously only the body tap was wired, so every action button would have
+  /// been dead on arrival.
+  void _handleNotificationResponse(NotificationResponse response) {
+    final payload = response.payload;
+    final chatId = _chatIdFrom(payload);
+
+    switch (response.actionId) {
+      case _callAnswerAction:
+        // The app is brought forward by showsUserInterface; the existing call
+        // listener finds the ringing call already waiting in Firestore and
+        // raises the in-app UI, so answering here only needs to open the app.
+        _handleNotificationTap(payload);
+        return;
+
+      case _callDeclineAction:
+        final callId = (payload ?? '').startsWith('call:')
+            ? payload!.substring(5)
+            : null;
+        if (callId != null && callId.isNotEmpty) {
+          unawaited(_declineCall(callId));
+        }
+        return;
+
+      case _replyAction:
+        final text = response.input?.trim();
+        if (chatId != null && text != null && text.isNotEmpty) {
+          unawaited(_replyFromNotification(chatId, text));
+        }
+        return;
+
+      case _markReadAction:
+        if (chatId != null) unawaited(_markReadFromNotification(chatId));
+        return;
+
+      case _muteAction:
+        if (chatId != null) {
+          unawaited(ChatPrefsService.toggleMute(chatId));
+          unawaited(_localNotifications.cancel(chatId.hashCode));
+        }
+        return;
+
+      default:
+        _handleNotificationTap(payload);
+    }
+  }
+
+  static String? _chatIdFrom(String? payload) {
+    if (payload == null || payload.isEmpty) return null;
+    if (payload.startsWith('call:')) return null;
+    return payload;
+  }
+
+  /// Sends a reply typed straight into the notification shade.
+  Future<void> _replyFromNotification(String chatId, String text) async {
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) return;
+
+      // Written through Firestore directly rather than the repository, because
+      // this can run with no widget tree and therefore no providers alive.
+      // Offline persistence queues it exactly as it would from the composer.
+      final chat = await FirebaseFirestore.instance
+          .collection(AppConstants.chatsCollection)
+          .doc(chatId)
+          .get();
+      final participants =
+          List<String>.from((chat.data() ?? const {})['participants'] as List? ?? const []);
+      final receiverId = participants.firstWhere(
+        (id) => id != uid,
+        orElse: () => '',
+      );
+
+      final messages = FirebaseFirestore.instance
+          .collection(AppConstants.chatsCollection)
+          .doc(chatId)
+          .collection(AppConstants.messagesSubcollection)
+          .doc();
+
+      await messages.set({
+        'id': messages.id,
+        'chatId': chatId,
+        'senderId': uid,
+        'receiverId': receiverId,
+        'text': text,
+        'messageType': 'text',
+        'status': 'sent',
+        'timestamp': FieldValue.serverTimestamp(),
+        'isEncrypted': false,
+      });
+
+      await FirebaseFirestore.instance
+          .collection(AppConstants.chatsCollection)
+          .doc(chatId)
+          .update({
+        AppConstants.fieldLastMessage: text,
+        AppConstants.fieldLastMessageTime: FieldValue.serverTimestamp(),
+      });
+
+      await _localNotifications.cancel(chatId.hashCode);
+    } catch (e) {
+      debugPrint('[Push] reply from notification failed: $e');
+    }
+  }
+
+  /// Clears the conversation without opening it.
+  ///
+  /// Delegates to the repository rather than writing the badge directly: the
+  /// real operation also flips each unread message to `read` so the sender's
+  /// receipt updates, and it carries a group-versus-direct distinction that is
+  /// easy to get wrong. My first attempt here wrote `unreadCount.<uid>`, which
+  /// is not even the right field — it is `unreadCounts`, plural.
+  Future<void> _markReadFromNotification(String chatId) async {
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) return;
+
+      await ChatRepository().markMessagesAsRead(
+        chatId: chatId,
+        currentUserId: uid,
+        isGroup: !chatId.contains('_'),
+      );
+
+      await _localNotifications.cancel(chatId.hashCode);
+    } catch (e) {
+      debugPrint('[Push] mark read failed: $e');
+    }
+  }
+
+  /// Rejects a call from the notification, without opening the app.
+  Future<void> _declineCall(String callId) async {
+    try {
+      await FirebaseFirestore.instance
+          .collection('calls')
+          .doc(callId)
+          .update({'status': 'rejected'});
+      await dismissIncomingCall();
+    } catch (e) {
+      debugPrint('[Push] decline from notification failed: $e');
+    }
+  }
+
+  /// Identifies the buttons on an incoming-call notification.
+  static const String _callAnswerAction = 'call_answer';
+  static const String _callDeclineAction = 'call_decline';
+
+  /// Long, repeating buzz rather than the single tap a message gets.
+  static final Int64List _callVibration =
+      Int64List.fromList(<int>[0, 900, 500, 900, 500, 900]);
 
   /// Removes the incoming-call notification once it is answered or gone.
   Future<void> dismissIncomingCall() =>
@@ -247,11 +435,16 @@ class NotificationRepository {
 
     debugPrint('[FCM] Foreground: ${notification.title}');
 
+    final chatId = message.data['chatId'] as String?;
+
     await _localNotifications.show(
-      notification.hashCode,
+      // Keyed on the conversation, not the message, so a second message
+      // replaces the first rather than stacking a separate notification per
+      // message — and so an action can dismiss the right one.
+      chatId?.hashCode ?? notification.hashCode,
       notification.title,
       notification.body,
-      payload: message.data['chatId'] as String?,
+      payload: chatId,
       NotificationDetails(
         android: AndroidNotificationDetails(
           AppConstants.notificationChannelId,
@@ -260,6 +453,34 @@ class NotificationRepository {
           importance: Importance.high,
           priority: Priority.high,
           icon: '@mipmap/ic_launcher',
+          actions: chatId == null
+              ? null
+              : <AndroidNotificationAction>[
+                  // Typing straight into the shade. Without allowGeneratedReplies
+                  // and an input, Android renders this as a plain button.
+                  const AndroidNotificationAction(
+                    _replyAction,
+                    'Reply',
+                    allowGeneratedReplies: true,
+                    showsUserInterface: false,
+                    cancelNotification: false,
+                    inputs: <AndroidNotificationActionInput>[
+                      AndroidNotificationActionInput(label: 'Reply'),
+                    ],
+                  ),
+                  const AndroidNotificationAction(
+                    _markReadAction,
+                    'Mark as read',
+                    showsUserInterface: false,
+                    cancelNotification: true,
+                  ),
+                  const AndroidNotificationAction(
+                    _muteAction,
+                    'Mute',
+                    showsUserInterface: false,
+                    cancelNotification: true,
+                  ),
+                ],
         ),
       ),
     );

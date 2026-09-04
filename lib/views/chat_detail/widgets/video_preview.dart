@@ -1,3 +1,4 @@
+import 'package:real_time_chat/services/media_saver.dart';
 import 'dart:async';
 import 'package:real_time_chat/core/config/cloudinary_config.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -187,6 +188,17 @@ class _FullScreenVideoViewState extends State<_FullScreenVideoView> {
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.of(context).pop(),
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.download_rounded),
+            tooltip: 'Save to gallery',
+            onPressed: () => MediaSaver.save(
+              context,
+              url: widget.mediaUrl,
+              isVideo: true,
+            ),
+          ),
+        ],
       ),
       body: Hero(
         tag: 'video_${widget.messageId}',

@@ -1,7 +1,7 @@
 name: real_time_chat
 description: A production-grade real-time chat and media sharing app.
 publish_to: none
-version: 1.5.0+9
+version: 1.6.0+10
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -54,6 +54,9 @@ dependencies:
   intl: ^0.19.0
   path_provider: ^2.1.4
   permission_handler: ^11.3.1
+  # Writes to the OS photo gallery so saved media appears in Photos and the
+  # file manager, not just inside the app's private sandbox.
+  gal: ^2.3.0
   connectivity_plus: ^6.0.5
   video_player: ^2.10.1
   video_compress: ^3.1.4
