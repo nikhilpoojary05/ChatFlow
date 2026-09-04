@@ -1,7 +1,7 @@
 name: real_time_chat
 description: A production-grade real-time chat and media sharing app.
 publish_to: none
-version: 1.6.1+11
+version: 1.6.2+12
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -87,6 +87,7 @@ flutter:
   assets:
     - assets/images/
     - assets/icons/
+    - assets/audio/
 
 # Generates the launcher icons for every platform from one source. Run with:
 #   dart run flutter_launcher_icons

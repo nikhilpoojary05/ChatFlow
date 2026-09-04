@@ -226,6 +226,11 @@ class CallNotifier extends StateNotifier<CallState> {
       // Listen to call state changes (waiting for answer)
       _listenToActiveCall(callId, isCaller: true);
       _startRingTimeout();
+
+      // Only once the offer is out and we are genuinely waiting on the other
+      // phone. Starting earlier would ring through the setup work and keep
+      // ringing if any of it failed.
+      unawaited(CallRingerService.startRingback());
     } catch (e) {
       await _cleanup();
       state = CallState(
@@ -442,13 +447,16 @@ class CallNotifier extends StateNotifier<CallState> {
       // If we are the caller, wait for the answer
       if (isCaller && call.answer != null && !state.isConnected) {
         await _webRtc.setRemoteAnswer(call.answer!);
-        state = state.copyWith(isConnected: true);
+        _markConnected();
       }
     });
   }
 
   void _markConnected() {
     if (state.isConnected) return;
+    // Every route into a connected call passes through here, which makes it
+    // the one place the caller's ringback has to stop.
+    unawaited(CallRingerService.stopRingback());
     state = state.copyWith(isConnected: true, connectedAt: DateTime.now());
   }
 
