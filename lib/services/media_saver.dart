@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:gal/gal.dart';
@@ -36,6 +37,15 @@ class MediaSaver {
             backgroundColor: error ? AppTheme.errorColor : null,
           ),
         );
+    }
+
+    // gal talks to the Android and iOS media stores and has no web
+    // implementation, so on web this would throw MissingPluginException and be
+    // swallowed by the catch below as a misleading "could not save". Browsers
+    // already have their own save-image affordance, so say what is true.
+    if (kIsWeb) {
+      report('Use your browser to save this file', error: true);
+      return;
     }
 
     try {
