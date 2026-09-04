@@ -116,14 +116,10 @@ final mediaPrefetchProvider = FutureProvider<void>((ref) async {
 
   final chats = HiveService.getCachedChats().take(chatsToWarm);
 
-  final urls = <String>[];
   for (final chat in chats) {
     final messages = HiveService.getCachedMessages(chat.chatId);
-    urls.addAll(
-      MediaCacheService.recentMediaUrls(messages, limit: perChat),
-    );
+    if (messages.isEmpty) continue;
+    await MediaCacheService.instance
+        .warmForMessages(messages, limit: perChat);
   }
-
-  if (urls.isEmpty) return;
-  await MediaCacheService.instance.warm(urls);
 });

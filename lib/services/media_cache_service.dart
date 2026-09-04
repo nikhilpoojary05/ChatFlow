@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:real_time_chat/core/config/cloudinary_config.dart';
 import 'package:real_time_chat/models/message_model.dart';
 
 /// On-disk cache for message media.
@@ -100,27 +101,83 @@ class MediaCacheService {
     }
   }
 
-  /// The most recent playable media in [messages], newest first.
+  /// Warms the image cache for [urls].
   ///
-  /// Only video and audio: images are handled by the image cache, and capping
-  /// the count keeps a long history from pulling down hundreds of megabytes on
-  /// a connection the user is paying for.
-  static List<String> recentMediaUrls(
+  /// Images are served by `CachedNetworkImage`, which reads its own
+  /// `DefaultCacheManager` — not the store above. Warming them into the wrong
+  /// manager downloads bytes nothing will ever look at, which is exactly what
+  /// the first version of this did.
+  Future<void> warmImages(Iterable<String> urls) async {
+    final pending = <String>[];
+    for (final url in urls) {
+      if (url.isEmpty) continue;
+      try {
+        if (await DefaultCacheManager().getFileFromCache(url) == null) {
+          pending.add(url);
+        }
+      } catch (_) {
+        pending.add(url);
+      }
+    }
+    if (pending.isEmpty) return;
+
+    debugPrint('[MediaCache] warming ${pending.length} image(s)');
+    for (var i = 0; i < pending.length; i += _prefetchConcurrency) {
+      await Future.wait(
+        pending.skip(i).take(_prefetchConcurrency).map((url) async {
+          try {
+            await DefaultCacheManager().downloadFile(url);
+          } catch (e) {
+            debugPrint('[MediaCache] image warm failed for $url: $e');
+          }
+        }),
+      );
+    }
+  }
+
+  /// Everything worth having on disk before the user scrolls to it.
+  ///
+  /// Split by destination because the two caches are different: pictures — a
+  /// photo's thumbnail, a video's poster frame — belong in the image cache at
+  /// the exact transformed URL the widget will ask for, while the video and
+  /// audio files themselves belong in the media store, at their raw URL.
+  static ({List<String> images, List<String> files}) prefetchTargets(
     List<MessageModel> messages, {
     int limit = 12,
   }) {
-    final urls = <String>[];
+    final images = <String>[];
+    final files = <String>[];
+
     for (final message in messages.reversed) {
-      if (!(message.isVideo || message.isAudio)) continue;
       final url = message.mediaUrl;
-      // An encrypted mediaUrl is ciphertext until the bubble decrypts it;
-      // fetching that as a URL would just 404.
       if (url == null || url.isEmpty || !url.startsWith('http')) continue;
-      if (urls.contains(url)) continue;
-      urls.add(url);
-      if (urls.length >= limit) break;
+
+      if (message.isImage) {
+        // The thumbnail is what the bubble renders. The raw URL is a different
+        // URL and warming it would not help.
+        final thumb = CloudinaryConfig.thumbnail(url);
+        if (!images.contains(thumb)) images.add(thumb);
+      } else if (message.isVideo) {
+        final poster = CloudinaryConfig.videoPoster(url);
+        if (!images.contains(poster)) images.add(poster);
+        if (!files.contains(url)) files.add(url);
+      } else if (message.isAudio) {
+        if (!files.contains(url)) files.add(url);
+      }
+
+      if (images.length + files.length >= limit) break;
     }
-    return urls;
+
+    return (images: images, files: files);
+  }
+
+  /// Warms both caches for [messages].
+  Future<void> warmForMessages(List<MessageModel> messages, {int limit = 12}) async {
+    final targets = prefetchTargets(messages, limit: limit);
+    // Pictures first: they are small, and they are what the user sees on the
+    // way to everything else.
+    await warmImages(targets.images);
+    await warm(targets.files);
   }
 
   /// Clears every cached media file. Wired to the storage screen.

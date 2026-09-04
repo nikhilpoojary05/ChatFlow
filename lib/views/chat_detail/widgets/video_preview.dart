@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'package:real_time_chat/core/config/cloudinary_config.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:real_time_chat/services/media_cache_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -20,52 +23,25 @@ class VideoPreviewWidget extends StatefulWidget {
 }
 
 class _VideoPreviewWidgetState extends State<VideoPreviewWidget> {
-  VideoPlayerController? _controller;
-  bool _isInitialized = false;
-
   @override
   void initState() {
     super.initState();
-    _open();
-  }
-
-  /// Plays from the on-disk copy when there is one, and downloads it when
-  /// there is not.
-  ///
-  /// This used to go straight to `VideoPlayerController.networkUrl`, so the
-  /// same video was re-fetched from Cloudinary every time its bubble scrolled
-  /// into view and on every app launch — a spinner each time, repeated mobile
-  /// data, and nothing playable offline. A cached file opens immediately.
-  Future<void> _open() async {
-    final cache = MediaCacheService.instance;
-
-    var file = await cache.cachedOnly(widget.mediaUrl);
-    file ??= await cache.fileFor(widget.mediaUrl);
-    if (!mounted) return;
-
-    // Falling back to the network keeps a failed download from turning into a
-    // video that simply never plays.
-    _controller = file != null
-        ? VideoPlayerController.file(file)
-        : VideoPlayerController.networkUrl(Uri.parse(widget.mediaUrl));
-
-    try {
-      await _controller!.initialize();
-    } catch (e) {
-      debugPrint('[Video] could not initialise ${widget.mediaUrl}: $e');
-      return;
-    }
-    if (mounted) setState(() => _isInitialized = true);
-  }
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
+    // Pull the video onto the device in the background so that tapping the
+    // poster opens it immediately. Nothing on screen waits for this.
+    unawaited(MediaCacheService.instance.fileFor(widget.mediaUrl));
   }
 
   @override
   Widget build(BuildContext context) {
+    // A still frame, not a video player.
+    //
+    // Every bubble used to construct its own VideoPlayerController and
+    // initialise it just to show one frame, which means fetching the video
+    // itself. Ten videos in a conversation meant ten players alive at once and
+    // ten downloads before anything appeared — the reason videos "kept
+    // loading" every time the chat opened. Cloudinary can render frame zero as
+    // an ordinary image, so the list shows a cached picture and the decoder is
+    // only started when someone actually taps play.
     return GestureDetector(
       onTap: () => _openFullScreen(context),
       child: Hero(
@@ -79,29 +55,33 @@ class _VideoPreviewWidgetState extends State<VideoPreviewWidget> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                if (_isInitialized && _controller != null)
-                  AspectRatio(
-                    aspectRatio: _controller!.value.aspectRatio,
-                    child: VideoPlayer(_controller!),
-                  )
-                else
-                  const CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppTheme.primaryColor,
-                  ),
-                if (_isInitialized)
-                  Container(
-                    decoration: const BoxDecoration(
-                      color: Colors.black45,
-                      shape: BoxShape.circle,
-                    ),
-                    padding: const EdgeInsets.all(12),
-                    child: const Icon(
-                      Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: 32,
+                CachedNetworkImage(
+                  imageUrl: CloudinaryConfig.videoPoster(widget.mediaUrl),
+                  width: 220,
+                  height: 220,
+                  fit: BoxFit.cover,
+                  placeholder: (context, url) => const Center(
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppTheme.primaryColor,
                     ),
                   ),
+                  // A poster is a convenience. If Cloudinary cannot produce one
+                  // the play button alone still communicates a video.
+                  errorWidget: (context, url, error) => const SizedBox.shrink(),
+                ),
+                Container(
+                  decoration: const BoxDecoration(
+                    color: Colors.black45,
+                    shape: BoxShape.circle,
+                  ),
+                  padding: const EdgeInsets.all(12),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 32,
+                  ),
+                ),
               ],
             ),
           ),
@@ -112,24 +92,16 @@ class _VideoPreviewWidgetState extends State<VideoPreviewWidget> {
 
   void _openFullScreen(BuildContext context) {
     Navigator.of(context).push(
-      PageRouteBuilder(
-        opaque: false,
-        barrierColor: Colors.black87,
-        pageBuilder: (context, animation, secondaryAnimation) {
-          return FadeTransition(
-            opacity: animation,
-            child: _FullScreenVideoView(
-              mediaUrl: widget.mediaUrl,
-              messageId: widget.messageId,
-            ),
-          );
-        },
+      MaterialPageRoute(
+        builder: (_) => _FullScreenVideoView(
+          mediaUrl: widget.mediaUrl,
+          messageId: widget.messageId,
+        ),
       ),
     );
   }
 }
 
-/// Full-screen video player with play/pause controls.
 class _FullScreenVideoView extends StatefulWidget {
   const _FullScreenVideoView({
     required this.mediaUrl,

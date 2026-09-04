@@ -303,8 +303,8 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
               data: (messages) {
                 // Warms anything the launch prefetch did not reach — an older
                 // conversation, or media that arrived since.
-                unawaited(MediaCacheService.instance
-                    .warm(MediaCacheService.recentMediaUrls(messages)));
+                unawaited(
+                    MediaCacheService.instance.warmForMessages(messages));
 
                 if (messages.isEmpty) {
                   return const EmptyStateWidget(
