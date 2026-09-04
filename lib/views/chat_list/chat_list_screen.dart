@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:real_time_chat/views/shared/offline_banner.dart';
 import 'package:real_time_chat/providers/media_provider.dart';
 import 'package:flutter/material.dart';
@@ -92,18 +93,36 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
       return;
     }
 
-    final data = await TwoFactorService().get2FAData(user.id);
-    if (mounted) {
-      setState(() {
-        _isChecking2FA = false;
-        if (data != null && data['enabled'] == true) {
-          _2faSecret = data['secret'];
-        } else {
-          // If not enabled, implicitly verify
-          ref.read(session2FaVerifiedProvider.notifier).state = true;
-        }
-      });
+    // This is a Firestore .get(), and offline it throws `unavailable` unless
+    // that exact document happens to be cached — which it never is for anyone
+    // who has not enabled 2FA, because the document does not exist. The throw
+    // used to escape this method entirely, so _isChecking2FA stayed true and
+    // build() returned a bare CircularProgressIndicator forever. With no
+    // connection the app opened to a spinner and never moved, which is why
+    // none of the offline fallbacks below ever got a chance to run.
+    Map<String, dynamic>? data;
+    try {
+      data = await TwoFactorService().get2FAData(user.id);
+    } catch (e) {
+      debugPrint('[2FA] check failed, continuing without it: $e');
+      data = null;
     }
+
+    if (!mounted) return;
+    setState(() {
+      // Set unconditionally. Whatever happens above, the screen must not be
+      // left showing a spinner.
+      _isChecking2FA = false;
+      if (data != null && data['enabled'] == true) {
+        _2faSecret = data['secret'];
+      } else {
+        // Includes the offline case: if we cannot determine whether 2FA is on,
+        // let the user reach their saved conversations. The data is already on
+        // this device and Firestore's rules still guard the server, so refusing
+        // entry would protect nothing and make the app useless without signal.
+        ref.read(session2FaVerifiedProvider.notifier).state = true;
+      }
+    });
   }
 
   @override
