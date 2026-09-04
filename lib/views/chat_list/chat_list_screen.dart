@@ -220,7 +220,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
               ),
             ),
 
-            const OfflineBanner(),
+            const ConnectionBanner(),
 
             // Search
             Padding(

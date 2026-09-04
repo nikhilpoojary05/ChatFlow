@@ -227,7 +227,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
         ),
         child: Column(
           children: [
-            const OfflineBanner(),
+            const ConnectionBanner(),
 
             // ── Message list ─────────────────────────────────────────────────
           Expanded(
