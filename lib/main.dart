@@ -57,7 +57,7 @@ Future<void> main() async {
       MaterialApp(
         debugShowCheckedModeBanner: false,
         home: _FatalErrorScreen(
-          title: 'ChatFlow is stuck starting',
+          title: 'Konvo is stuck starting',
           detail: 'It stopped responding at: $_startupStage\n\n'
               'This step never finished and never failed, so there is no error '
               'to report. Send this screen on and it can be traced from here.',
@@ -140,7 +140,7 @@ Future<void> main() async {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(sharedPrefs),
         ],
-        child: const ChatFlowApp(),
+        child: const KonvoApp(),
       ),
     );
   } catch (e, stack) {
@@ -152,7 +152,7 @@ Future<void> main() async {
       MaterialApp(
         debugShowCheckedModeBanner: false,
         home: _FatalErrorScreen(
-          title: 'ChatFlow could not start',
+          title: 'Konvo could not start',
           detail: 'Failed while $_startupStage.\n\n$e\n\n$stack',
         ),
       ),
@@ -207,8 +207,8 @@ class _FatalErrorScreen extends StatelessWidget {
   }
 }
 
-class ChatFlowApp extends ConsumerWidget {
-  const ChatFlowApp({super.key});
+class KonvoApp extends ConsumerWidget {
+  const KonvoApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -226,7 +226,7 @@ class ChatFlowApp extends ConsumerWidget {
     // If Firebase isn't ready, show fully interactive demo UI with mock data
     if (!kFirebaseReady) {
       return MaterialApp(
-        title: 'ChatFlow — Demo',
+        title: 'Konvo — Demo',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
@@ -246,7 +246,7 @@ class ChatFlowApp extends ConsumerWidget {
     });
 
     return MaterialApp.router(
-      title: 'ChatFlow',
+      title: 'Konvo',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,

@@ -24,38 +24,38 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.background(context),
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            // The real mark, not the placeholder bubble glyph. It carries its
+            // own gradient, so boxing it inside the brand blue square the way
+            // the placeholder was would put two competing gradients on top of
+            // each other. It sits directly on the canvas with a soft glow.
             Container(
-              width: 100,
-              height: 100,
+              width: 132,
+              height: 132,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppTheme.primaryColor, AppTheme.primaryVariant],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(28),
+                shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: AppTheme.primaryColor.withValues(alpha: 0.4),
-                    blurRadius: 30,
-                    offset: const Offset(0, 10),
+                    color: AppTheme.primaryColor.withValues(alpha: 0.28),
+                    blurRadius: 44,
+                    spreadRadius: 2,
                   ),
                 ],
               ),
-              child: const Icon(
-                Icons.chat_bubble_rounded,
-                color: Colors.white,
-                size: 50,
+              child: Image.asset(
+                'assets/icons/konvo_mark.png',
+                width: 132,
+                height: 132,
+                filterQuality: FilterQuality.high,
               ),
             ).animate().fadeIn(duration: 800.ms).scale(curve: Curves.easeOutBack),
             const SizedBox(height: 24),
             Text(
-              'ChatFlow',
+              'Konvo',
               style: Theme.of(context).textTheme.displayMedium?.copyWith(
                 fontWeight: FontWeight.w900,
                 color: AppTheme.primaryColor,

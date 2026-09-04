@@ -20,6 +20,22 @@ class AppTheme {
   static const Color primaryBright = Color(0xFF22D3EE); // gradient terminus
   static const Color secondaryColor = Color(0xFF22D3EE);
 
+  // ── Accents ────────────────────────────────────────────────────────────
+  //
+  // Settings rows, attachment types and group avatars need to be
+  // distinguishable at a glance, which is a legitimate use for colour. They
+  // were reaching for raw Material swatches (Colors.blue, Colors.teal,
+  // Colors.blueGrey), which are tuned for a different palette entirely and
+  // looked muddy against these neutrals. These six are pitched at a matching
+  // saturation and lightness, so a screen full of them reads as one family
+  // rather than a paint chart.
+  static const Color accentViolet = Color(0xFF8B5CF6);
+  static const Color accentTeal = Color(0xFF14B8A6);
+  static const Color accentRose = Color(0xFFF43F7E);
+  static const Color accentLime = Color(0xFF84CC16);
+  static const Color accentIndigo = Color(0xFF6366F1);
+  static const Color accentCoral = Color(0xFFFB7185);
+
   /// Reserved for things awaiting the user. Never decorative.
   static const Color attentionColor = Color(0xFFFFB020);
 
@@ -112,6 +128,10 @@ class AppTheme {
               fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -1.0),
           displayMedium: TextStyle(
               fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.5),
+          // Was missing, so anything asking for it silently got Material's
+          // 36px/regular default instead of a size from this scale.
+          displaySmall: TextStyle(
+              fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.5),
           headlineMedium: TextStyle(
               fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.5),
           titleLarge: TextStyle(

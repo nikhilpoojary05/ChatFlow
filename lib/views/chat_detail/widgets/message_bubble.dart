@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:real_time_chat/core/theme/app_theme.dart';
@@ -33,6 +34,31 @@ class MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bubble = _buildBubble(context);
+
+    // Own messages hug the right edge. Received ones sit beside a small sender
+    // avatar: in a group there was previously no way to tell who was speaking
+    // without reading the name header on every message.
+    if (isOwn) {
+      return Align(alignment: Alignment.centerRight, child: bubble);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(left: 10, right: 72),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6, right: 8),
+            child: _SenderAvatar(message: message),
+          ),
+          Flexible(child: bubble),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBubble(BuildContext context) {
     return Align(
       alignment: isOwn ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
@@ -44,25 +70,29 @@ class MessageBubble extends StatelessWidget {
           ),
           child: Container(
             margin: EdgeInsets.only(
-              top: 2,
-              bottom: 2,
-              left: isOwn ? 64 : 12,
-              right: isOwn ? 12 : 64,
+              top: 3,
+              bottom: 3,
+              // Received bubbles get no left margin: the avatar row above
+              // already provides the inset.
+              left: isOwn ? 72 : 0,
+              right: isOwn ? 12 : 0,
             ),
             decoration: BoxDecoration(
               gradient: isOwn ? AppTheme.primaryGradient : null,
               color: isOwn ? null : AppTheme.otherBubble(context),
+              // Softer, larger corners with a single tightened tail pointing
+              // back at the speaker.
               borderRadius: BorderRadius.only(
-                topLeft: const Radius.circular(16),
-                topRight: const Radius.circular(16),
-                bottomLeft: Radius.circular(isOwn ? 16 : 4),
-                bottomRight: Radius.circular(isOwn ? 4 : 16),
+                topLeft: const Radius.circular(20),
+                topRight: const Radius.circular(20),
+                bottomLeft: Radius.circular(isOwn ? 20 : 6),
+                bottomRight: Radius.circular(isOwn ? 6 : 20),
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 4,
-                  offset: const Offset(0, 1),
+                  color: Colors.black.withValues(alpha: isOwn ? 0.18 : 0.10),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
                 ),
               ],
             ),
@@ -202,6 +232,45 @@ class MessageBubble extends StatelessWidget {
 }
 
 // ── Deleted content ───────────────────────────────────────────────────────
+
+/// Small circular initial beside a received message.
+///
+/// Falls back to the sender's initial when there is no photo, which is the
+/// common case — most accounts here never set one.
+class _SenderAvatar extends StatelessWidget {
+  const _SenderAvatar({required this.message});
+
+  final MessageModel message;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = (message.senderName ?? '').trim();
+    final initial = name.isEmpty ? '?' : name.characters.first.toUpperCase();
+    final photo = message.senderPhotoUrl ?? '';
+
+    return Container(
+      width: 28,
+      height: 28,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppTheme.variant(context),
+        shape: BoxShape.circle,
+      ),
+      child: photo.isEmpty
+          ? Center(
+              child: Text(
+                initial,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.onSurfaceMuted(context),
+                ),
+              ),
+            )
+          : CachedNetworkImage(imageUrl: photo, fit: BoxFit.cover),
+    );
+  }
+}
 
 class _DeletedContent extends StatelessWidget {
   const _DeletedContent({required this.isOwn});

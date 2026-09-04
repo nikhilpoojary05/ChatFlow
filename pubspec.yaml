@@ -1,7 +1,7 @@
 name: real_time_chat
 description: A production-grade real-time chat and media sharing app.
 publish_to: none
-version: 1.0.0+1
+version: 1.3.0+4
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -30,6 +30,9 @@ dependencies:
   # UI
   google_fonts: ^6.2.1
   cached_network_image: ^3.4.1
+  # Used directly by MediaCacheService for video and voice notes, not
+  # only transitively through cached_network_image.
+  flutter_cache_manager: ^3.4.1
   shimmer: ^3.0.0
   flutter_animate: ^4.5.0
 
@@ -68,6 +71,7 @@ dependencies:
   vibration: ^3.1.8
 
 dev_dependencies:
+  flutter_launcher_icons: ^0.14.1
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
@@ -80,3 +84,26 @@ flutter:
   assets:
     - assets/images/
     - assets/icons/
+
+# Generates the launcher icons for every platform from one source. Run with:
+#   dart run flutter_launcher_icons
+#
+# The app previously shipped the stock Flutter template icon on every device.
+flutter_launcher_icons:
+  image_path: "assets/icons/konvo_icon.png"
+  android: "ic_launcher"
+  # Adaptive icons are two layers the launcher composites and masks itself, so
+  # the mark is supplied without a background and inset well inside the crop.
+  adaptive_icon_background: "#0A0C10"
+  adaptive_icon_foreground: "assets/icons/konvo_adaptive_fg.png"
+  # No ios/ directory in this project.
+  ios: false
+  web:
+    generate: true
+    image_path: "assets/icons/konvo_icon.png"
+    background_color: "#0A0C10"
+    theme_color: "#2E7CF6"
+  windows:
+    generate: true
+    image_path: "assets/icons/konvo_icon.png"
+    icon_size: 256

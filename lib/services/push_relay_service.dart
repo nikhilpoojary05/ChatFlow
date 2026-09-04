@@ -13,9 +13,20 @@ import 'package:http/http.dart' as http;
 class PushRelayConfig {
   PushRelayConfig._();
 
+  /// Defaults to the deployed worker rather than to an empty string.
+  ///
+  /// This was empty by default and supplied with --dart-define at build time.
+  /// Miss the flag once and the app still builds, installs and runs — it just
+  /// silently stops sending every notification, because `isConfigured` goes
+  /// false and both methods below return at their first line. That is exactly
+  /// what happened to the 1.1.0 and 1.2.0 builds. A public URL is not a secret
+  /// (the worker authenticates every request against Firebase and reads the
+  /// message from Firestore itself), so it belongs in the source where a wrong
+  /// build cannot quietly drop it. The define still overrides, for anyone
+  /// pointing the app at their own relay.
   static const String endpoint = String.fromEnvironment(
     'PUSH_RELAY_URL',
-    defaultValue: '',
+    defaultValue: 'https://chatflow-push.nikhilchatflow.workers.dev',
   );
 
   static bool get isConfigured => endpoint.isNotEmpty;

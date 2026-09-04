@@ -21,6 +21,7 @@ import 'package:real_time_chat/views/settings/storage_screen.dart';
 import 'package:real_time_chat/views/users/users_screen.dart';
 import 'package:real_time_chat/views/auth/two_factor_verification_screen.dart';
 import 'package:real_time_chat/views/settings/two_factor_setup_screen.dart';
+import 'package:real_time_chat/views/shell/home_shell.dart';
 /// Riverpod provider that exposes the app-wide [GoRouter].
 ///
 /// Rebuilds whenever auth state changes so routes redirect correctly.
@@ -75,12 +76,48 @@ final routerProvider = Provider<GoRouter>((ref) {
           child: RegisterScreen(),
         ),
       ),
-      GoRoute(
-        path: '/chats',
-        name: 'chats',
-        pageBuilder: (context, state) => const NoTransitionPage(
-          child: ChatListScreen(),
-        ),
+      // The app's three top-level destinations live in a tabbed shell so each
+      // keeps its own history. Everything else — a conversation, a call, the
+      // settings sub-pages — is declared outside it and covers the nav bar,
+      // which is what you want when the user is doing one focused thing.
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            HomeShell(navigationShell: navigationShell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/chats',
+                name: 'chats',
+                pageBuilder: (context, state) => const NoTransitionPage(
+                  child: ChatListScreen(),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/users',
+                name: 'users',
+                pageBuilder: (context, state) => const NoTransitionPage(
+                  child: UsersScreen(),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/settings',
+                name: 'settings',
+                pageBuilder: (context, state) => const NoTransitionPage(
+                  child: SettingsScreen(),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
       GoRoute(
         path: '/chat/:chatId',
@@ -121,14 +158,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
-        path: '/users',
-        name: 'users',
-        pageBuilder: (context, state) => MaterialPage(
-          key: state.pageKey,
-          child: const UsersScreen(),
-        ),
-      ),
-      GoRoute(
         path: '/call',
         name: 'call',
         pageBuilder: (context, state) => MaterialPage(
@@ -142,14 +171,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => MaterialPage(
           key: state.pageKey,
           child: const ProfileScreen(),
-        ),
-      ),
-      GoRoute(
-        path: '/settings',
-        name: 'settings',
-        pageBuilder: (context, state) => MaterialPage(
-          key: state.pageKey,
-          child: const SettingsScreen(),
         ),
       ),
       GoRoute(

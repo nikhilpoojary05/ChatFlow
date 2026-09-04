@@ -51,6 +51,6 @@ class AppConstants {
       'Ringing for incoming voice and video calls';
 
   // App
-  static const String appName = 'ChatFlow';
+  static const String appName = 'Konvo';
   static const int messagePageSize = 30;
 }

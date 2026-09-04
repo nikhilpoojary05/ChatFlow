@@ -1,4 +1,4 @@
-<!-- AndroidManifest.xml for ChatFlow -->
+<!-- AndroidManifest.xml for Konvo -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- ── Permissions ──────────────────────────────────────────────────── -->
@@ -30,7 +30,7 @@
         android:maxSdkVersion="28" />
 
     <application
-        android:label="ChatFlow"
+        android:label="Konvo"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false"

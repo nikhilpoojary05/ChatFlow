@@ -137,7 +137,7 @@ class _DemoHomeScreenState extends State<DemoHomeScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            const Text('ChatFlow'),
+            const Text('Konvo'),
             const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

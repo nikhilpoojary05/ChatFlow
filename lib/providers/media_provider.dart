@@ -1,3 +1,5 @@
+import 'package:real_time_chat/services/media_cache_service.dart';
+import 'package:real_time_chat/services/hive_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:real_time_chat/repositories/storage_repository.dart';
@@ -94,3 +96,34 @@ class MediaUploadNotifier extends AsyncNotifier<String?> {
 final mediaUploadNotifierProvider =
     AsyncNotifierProvider<MediaUploadNotifier, String?>(
         MediaUploadNotifier.new);
+
+// ── Prefetch ───────────────────────────────────────────────────────────────
+
+/// Warms the media cache from conversations already on disk, at launch.
+///
+/// Answers the complaint that opening a chat meant watching videos load again
+/// every time. Messages are already cached in Hive, so their media URLs are
+/// known before any network call — which means the files can be pulled down
+/// while the user is still reading their chat list, and are on disk by the time
+/// they scroll to them.
+///
+/// Deliberately bounded. Warming every video in every conversation would spend
+/// someone's mobile data on files they may never open, so this covers the most
+/// recent conversations only, newest first.
+final mediaPrefetchProvider = FutureProvider<void>((ref) async {
+  const chatsToWarm = 5;
+  const perChat = 4;
+
+  final chats = HiveService.getCachedChats().take(chatsToWarm);
+
+  final urls = <String>[];
+  for (final chat in chats) {
+    final messages = HiveService.getCachedMessages(chat.chatId);
+    urls.addAll(
+      MediaCacheService.recentMediaUrls(messages, limit: perChat),
+    );
+  }
+
+  if (urls.isEmpty) return;
+  await MediaCacheService.instance.warm(urls);
+});

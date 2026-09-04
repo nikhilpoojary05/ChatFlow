@@ -33,8 +33,15 @@ class GroupInfoScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+      // The app bar floats over the gradient rather than sitting on top of it
+      // in a different colour, which left a hard seam across the header.
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('Group Info'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        foregroundColor: Colors.white,
         actions: [
           IconButton(
             icon: const Icon(Icons.person_add_alt_1_rounded),
@@ -46,18 +53,25 @@ class GroupInfoScreen extends ConsumerWidget {
       body: ListView(
         children: [
           // ── Header ──────────────────────────────────────────────────────
+          // Same gradient band as the profile screen. These are the app's two
+          // "about this thing" pages and they used to look unrelated.
           Container(
             width: double.infinity,
-            color: theme.colorScheme.surface,
-            padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+            decoration: const BoxDecoration(
+              gradient: AppTheme.headerGradient,
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
+            ),
+            padding: const EdgeInsets.fromLTRB(24, kToolbarHeight + 44, 24, 32),
             child: Column(
               children: [
                 Container(
                   width: 88,
                   height: 88,
-                  decoration: const BoxDecoration(
-                    gradient: AppTheme.primaryGradient,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
                     shape: BoxShape.circle,
+                    border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.5), width: 2),
                   ),
                   child: const Icon(Icons.group_rounded,
                       color: Colors.white, size: 40),
@@ -66,13 +80,17 @@ class GroupInfoScreen extends ConsumerWidget {
                 Text(
                   chat.groupName ?? chat.otherUserName,
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.headlineMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '${memberIds.length} member${memberIds.length == 1 ? '' : 's'}',
-                  style: theme.textTheme.bodyMedium,
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: Colors.white.withValues(alpha: 0.85)),
                 ),
               ],
             ),

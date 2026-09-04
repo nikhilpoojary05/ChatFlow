@@ -1,3 +1,4 @@
+import 'package:real_time_chat/providers/media_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,14 +24,61 @@ class ChatListScreen extends ConsumerStatefulWidget {
   ConsumerState<ChatListScreen> createState() => _ChatListScreenState();
 }
 
+/// The filter chips above the conversation list.
+enum _ChatFilter {
+  all('All'),
+  unread('Unread'),
+  groups('Groups');
+
+  const _ChatFilter(this.label);
+  final String label;
+}
+
 class _ChatListScreenState extends ConsumerState<ChatListScreen> {
   bool _isChecking2FA = true;
   String? _2faSecret;
+
+  _ChatFilter _filter = _ChatFilter.all;
+  String _query = '';
+  final TextEditingController _searchController = TextEditingController();
+
+  /// Applies the search box and the selected chip.
+  List<CachedChatModel> _visible(List<CachedChatModel> chats) {
+    return chats.where((chat) {
+      switch (_filter) {
+        case _ChatFilter.unread:
+          if (chat.unreadCount == 0) return false;
+          break;
+        case _ChatFilter.groups:
+          if (!chat.isGroup) return false;
+          break;
+        case _ChatFilter.all:
+          break;
+      }
+
+      if (_query.isEmpty) return true;
+      return chat.otherUserName.toLowerCase().contains(_query) ||
+          chat.lastMessage.toLowerCase().contains(_query);
+    }).toList();
+  }
 
   @override
   void initState() {
     super.initState();
     _check2FA();
+
+    // Start pulling recent video and voice notes onto the device while the
+    // user is still reading the list, so opening a chat does not begin with a
+    // spinner over media they already received.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(mediaPrefetchProvider);
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _check2FA() async {
@@ -87,9 +135,34 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
           children: [
             // AppBar replacement
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              padding: const EdgeInsets.fromLTRB(16, 10, 12, 6),
               child: Row(
                 children: [
+                  Expanded(
+                    child: Text(
+                      'Chats',
+                      style: Theme.of(context).textTheme.displayMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -1,
+                          ),
+                    ),
+                  ),
+                  // Finding someone was buried in the overflow menu; it is the
+                  // second thing anyone wants on this screen after reading.
+                  GestureDetector(
+                    onTap: () => context.go('/users'),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppTheme.variant(context),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(Icons.person_add_alt_1_rounded,
+                          size: 20, color: AppTheme.onSurface(context)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   GestureDetector(
                     onTap: () => context.push('/profile'),
                     child: UserAvatar(
@@ -99,36 +172,18 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                       radius: 20,
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Chats',
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                    ),
-                  ),
+                  const SizedBox(width: 4),
                   PopupMenuButton<String>(
                     icon: Icon(Icons.more_vert_rounded, color: Theme.of(context).iconTheme.color),
                     color: Theme.of(context).colorScheme.surface,
                     onSelected: (value) {
                       if (value == 'settings') {
-                        context.push('/settings');
+                        context.go('/settings');
                       } else if (value == 'signout') {
                         ref.read(authNotifierProvider.notifier).signOut();
                       }
                     },
                     itemBuilder: (_) => [
-                      const PopupMenuItem(
-                        value: 'settings',
-                        child: Row(
-                          children: [
-                            Icon(Icons.settings_rounded, size: 18),
-                            SizedBox(width: 10),
-                            Text('Settings'),
-                          ],
-                        ),
-                      ),
                       const PopupMenuItem(
                         value: 'signout',
                         child: Row(
@@ -145,31 +200,59 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
               ),
             ),
 
-            // Search Bar Placeholder
+            // Search
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
               child: TextField(
+                controller: _searchController,
+                onChanged: (value) =>
+                    setState(() => _query = value.trim().toLowerCase()),
+                style: TextStyle(color: AppTheme.onSurface(context)),
                 decoration: InputDecoration(
-                  hintText: 'Search chats...',
-                  prefixIcon: Icon(Icons.search_rounded, color: Theme.of(context).hintColor),
+                  hintText: 'Search messages and people',
+                  prefixIcon: Icon(Icons.search_rounded,
+                      size: 20, color: AppTheme.onSurfaceMuted(context)),
                   filled: true,
-                  fillColor: Theme.of(context).brightness == Brightness.dark
-                      ? AppTheme.borderDark.withValues(alpha: 0.5)
-                      : AppTheme.borderLight.withValues(alpha: 0.5),
+                  fillColor: AppTheme.surface(context),
                   contentPadding: const EdgeInsets.symmetric(vertical: 0),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: AppTheme.border(context)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: AppTheme.border(context)),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppTheme.primaryColor, width: 1.5),
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(
+                        color: AppTheme.primaryColor, width: 1.5),
                   ),
                 ),
               ),
             ),
 
-            const SizedBox(height: 8),
+            // Filters. These replace three trips through the overflow menu.
+            SizedBox(
+              height: 34,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final filter in _ChatFilter.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: _FilterChip(
+                        label: filter.label,
+                        selected: _filter == filter,
+                        onTap: () => setState(() => _filter = filter),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 12),
 
             // Chats List Container
             Expanded(
@@ -184,26 +267,61 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                     loading: () {
                       final cached = HiveService.getCachedChats();
                       if (cached.isNotEmpty) {
-                        return _ChatList(chats: cached, currentUserId: currentUser?.id);
+                        return _ChatList(
+                          chats: _visible(cached),
+                          currentUserId: currentUser?.id,
+                        );
                       }
                       return const ChatListShimmer();
                     },
+                    // A raw exception string told the user nothing they could
+                    // act on. Say what it means and offer the retry.
                     error: (e, _) => EmptyStateWidget(
                       icon: Icons.wifi_off_rounded,
-                      title: 'Connection Error',
-                      subtitle: e.toString(),
+                      title: "Can't reach Konvo",
+                      subtitle:
+                          'Your conversations are safe. Check your connection '
+                          'and try again.',
+                      actionLabel: 'Retry',
+                      onAction: () => ref.invalidate(chatListStreamProvider),
                     ),
                     data: (chats) {
                       HiveService.cacheChats(chats);
 
                       if (chats.isEmpty) {
-                        return const EmptyStateWidget(
+                        // Distinguish "nothing here" from "nothing matched",
+                        // which are different problems with different fixes.
+                        return EmptyStateWidget(
                           icon: Icons.chat_bubble_outline_rounded,
-                          title: 'No Conversations Yet',
-                          subtitle: 'Tap the button below to start a new chat',
+                          title: 'No conversations yet',
+                          subtitle:
+                              'Find someone you know and say hello. Your '
+                              'messages are end-to-end encrypted.',
+                          actionLabel: 'Find people',
+                          onAction: () => context.go('/users'),
                         );
                       }
-                      return _ChatList(chats: chats, currentUserId: currentUser?.id);
+
+                      final visible = _visible(chats);
+                      if (visible.isEmpty) {
+                        return EmptyStateWidget(
+                          icon: Icons.search_off_rounded,
+                          title: 'Nothing here',
+                          subtitle: _query.isEmpty
+                              ? 'No chats match the ${_filter.label.toLowerCase()} filter.'
+                              : 'No chats match "$_query".',
+                          actionLabel: 'Clear filters',
+                          onAction: () => setState(() {
+                            _filter = _ChatFilter.all;
+                            _query = '';
+                            _searchController.clear();
+                          }),
+                        );
+                      }
+                      return _ChatList(
+                        chats: visible,
+                        currentUserId: currentUser?.id,
+                      );
                     },
                   ),
                 ),
@@ -229,15 +347,13 @@ class _ChatList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Rows are separated by space and by the unread row's own fill rather than
+    // by hairlines. Dividers made every conversation look equally important,
+    // which is the opposite of what this screen is for.
     return ListView.separated(
-      padding: const EdgeInsets.only(top: 8, bottom: 88), // space for FAB
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 96), // space for FAB
       itemCount: chats.length,
-      separatorBuilder: (context, index) => Divider(
-        color: Theme.of(context).dividerColor,
-        height: 1,
-        indent: 76, // 16 + 56 (avatar) + 4 spacing
-        endIndent: 16,
-      ),
+      separatorBuilder: (context, index) => const SizedBox(height: 2),
       itemBuilder: (context, index) {
         return _ChatTile(
           chat: chats[index],
@@ -245,6 +361,47 @@ class _ChatList extends StatelessWidget {
           currentUserId: currentUserId,
         );
       },
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppTheme.primaryColor : AppTheme.surface(context),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? AppTheme.primaryColor : AppTheme.border(context),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : AppTheme.onSurfaceMuted(context),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -264,7 +421,9 @@ class _ChatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasUnread = chat.unreadCount > 0;
 
-    return Slidable(
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Slidable(
       key: ValueKey(chat.chatId),
       startActionPane: ActionPane(
         motion: const DrawerMotion(),
@@ -287,7 +446,7 @@ class _ChatTile extends StatelessWidget {
             onPressed: (_) {
               // TODO: Implement mute in Hive
             },
-            backgroundColor: Colors.orange,
+            backgroundColor: AppTheme.attentionColor,
             foregroundColor: Colors.white,
             icon: chat.isMuted ? Icons.notifications_active_rounded : Icons.notifications_off_rounded,
             label: chat.isMuted ? 'Unmute' : 'Mute',
@@ -304,36 +463,46 @@ class _ChatTile extends StatelessWidget {
         ],
       ),
       child: Material(
-        color: Colors.transparent,
+        // Unread rows carry a faint tint of the brand colour. Combined with the
+        // amber badge it means an unread conversation is identifiable from the
+        // edge of vision, without reading a word.
+        color: hasUnread
+            ? AppTheme.primaryColor.withValues(alpha: 0.07)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
         child: InkWell(
+          borderRadius: BorderRadius.circular(18),
           onTap: () => context.push(
             '/chat/${chat.chatId}',
             extra: chat,
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           child: Row(
             children: [
               // ── Avatar ────────────────────────────────────────────────────
               chat.isGroup
                   ? Container(
-                      width: 56,
-                      height: 56,
+                      width: 52,
+                      height: 52,
                       decoration: BoxDecoration(
-                        color: AppTheme.surfaceVariant,
+                        // Was hardcoded to the light palette, so group avatars
+                        // glowed pale grey on the dark background.
+                        color: AppTheme.variant(context),
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppTheme.borderLight),
+                        border: Border.all(color: AppTheme.border(context)),
                       ),
-                      child: const Icon(Icons.group_rounded, color: AppTheme.primaryColor),
+                      child: const Icon(Icons.group_rounded,
+                          color: AppTheme.primaryColor),
                     )
                   : UserAvatar(
                       photoUrl: chat.otherUserPhotoUrl,
                       displayName: chat.otherUserName,
                       isOnline: chat.isOtherUserOnline,
-                      radius: 28, // Slightly larger avatar
+                      radius: 26,
                     ),
 
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
 
               // ── Name + last message ────────────────────────────────────────
               Expanded(
@@ -358,7 +527,7 @@ class _ChatTile extends StatelessWidget {
                           AppDateUtils.formatChatListTime(chat.lastMessageTime),
                           style: Theme.of(context).textTheme.labelSmall?.copyWith(
                                 color: hasUnread
-                                    ? AppTheme.primaryColor
+                                    ? AppTheme.attentionColor
                                     : Theme.of(context).textTheme.bodySmall?.color,
                                 fontWeight: hasUnread ? FontWeight.w600 : FontWeight.w500,
                               ),
@@ -392,18 +561,26 @@ class _ChatTile extends StatelessWidget {
                         ),
                         if (hasUnread) ...[
                           const SizedBox(width: 8),
+                          // Amber, not blue: blue is the app's action colour
+                          // and is everywhere, so a blue badge disappeared into
+                          // it. Amber appears nowhere else, so it always means
+                          // "this is waiting for you".
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            constraints: const BoxConstraints(minWidth: 22),
+                            height: 22,
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(horizontal: 7),
                             decoration: const BoxDecoration(
-                              color: AppTheme.primaryColor,
-                              borderRadius: BorderRadius.all(Radius.circular(12)),
+                              color: AppTheme.attentionColor,
+                              borderRadius: BorderRadius.all(Radius.circular(11)),
                             ),
                             child: Text(
-                              '${chat.unreadCount}',
+                              chat.unreadCount > 99 ? '99+' : '${chat.unreadCount}',
                               style: const TextStyle(
-                                color: Colors.white,
+                                // Dark text: white on amber fails contrast.
+                                color: Color(0xFF3A2A00),
                                 fontSize: 11,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
@@ -417,6 +594,7 @@ class _ChatTile extends StatelessWidget {
           ),
           ),
         ),
+      ),
       ),
     )
         .animate(delay: Duration(milliseconds: index * 40))
@@ -458,7 +636,7 @@ class _NewChatFab extends StatelessWidget {
                   title: const Text('New Chat', style: TextStyle(fontWeight: FontWeight.w600)),
                   onTap: () {
                     Navigator.pop(context);
-                    context.push('/users');
+                    context.go('/users');
                   },
                 ),
                 ListTile(

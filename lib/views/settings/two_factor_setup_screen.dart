@@ -138,7 +138,7 @@ class _TwoFactorSetupScreenState extends ConsumerState<TwoFactorSetupScreen> {
 
   Widget _buildSetupView() {
     final user = ref.read(currentUserProvider).value;
-    final uri = 'otpauth://totp/ChatFlow:${user?.username}?secret=$_secret&issuer=ChatFlow';
+    final uri = 'otpauth://totp/Konvo:${user?.username}?secret=$_secret&issuer=Konvo';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24.0),

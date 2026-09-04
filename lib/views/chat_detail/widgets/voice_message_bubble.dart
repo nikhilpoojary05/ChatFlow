@@ -1,3 +1,4 @@
+import 'package:real_time_chat/services/media_cache_service.dart';
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
@@ -83,7 +84,13 @@ class _VoiceMessageContentState extends State<VoiceMessageContent> {
       if (_playerState == PlayerState.paused) {
         await _player.resume();
       } else {
-        await _player.play(UrlSource(url));
+        // A voice note is small but was re-downloaded on every single play,
+        // which is why there was a pause before it started even on one you had
+        // just listened to. Cached, it starts immediately and works offline.
+        final file = await MediaCacheService.instance.fileFor(url);
+        await _player.play(
+          file != null ? DeviceFileSource(file.path) : UrlSource(url),
+        );
       }
     } catch (e) {
       if (mounted) {

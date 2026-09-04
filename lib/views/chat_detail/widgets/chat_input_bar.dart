@@ -75,6 +75,8 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   void initState() {
     super.initState();
     _controller.addListener(_onTextChanged);
+    // Repaints the field's focus ring.
+    _focusNode.addListener(_onFocusChanged);
   }
 
   @override
@@ -88,8 +90,13 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     if (_hasText) _setTyping(false);
     _controller.removeListener(_onTextChanged);
     _controller.dispose();
+    _focusNode.removeListener(_onFocusChanged);
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _onFocusChanged() {
+    if (mounted) setState(() {});
   }
 
   void _onTextChanged() {
@@ -554,6 +561,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
           decoration: BoxDecoration(
             color: theme.scaffoldBackgroundColor,
+            border: Border(top: BorderSide(color: borderColor)),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -569,11 +577,18 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
 
               // Text field
               Expanded(
-                child: Container(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
                   decoration: BoxDecoration(
                     color: fieldColor,
                     borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: borderColor),
+                    border: Border.all(
+                      color: _focusNode.hasFocus
+                          ? AppTheme.primaryColor
+                          : borderColor,
+                      width: _focusNode.hasFocus ? 1.5 : 1,
+                    ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -651,10 +666,14 @@ class _IconActionButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         onTap: onTap,
         child: Container(
-          width: 48,
-          height: 48,
+          width: 44,
+          height: 44,
           alignment: Alignment.center,
-          child: Icon(icon, color: AppTheme.primaryColor, size: 28),
+          decoration: BoxDecoration(
+            color: AppTheme.primaryColor.withValues(alpha: 0.10),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, color: AppTheme.primaryColor, size: 24),
         ),
       ),
     );
@@ -710,9 +729,16 @@ class _SendButton extends StatelessWidget {
       child: Container(
         width: 48,
         height: 48,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: AppTheme.primaryGradient,
           shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: AppTheme.primaryColor.withValues(alpha: 0.4),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: const Icon(Icons.send_rounded, color: Colors.white, size: 22),
       ),

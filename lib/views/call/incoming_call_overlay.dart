@@ -76,7 +76,7 @@ class IncomingCallOverlay extends ConsumerWidget {
                         // Decline button
                         _CallButton(
                           icon: Icons.call_end,
-                          color: Colors.red,
+                          color: AppTheme.errorColor,
                           label: 'Decline',
                           onTap: () {
                             ref.read(callProvider.notifier).rejectCall();
@@ -85,7 +85,7 @@ class IncomingCallOverlay extends ConsumerWidget {
                         // Accept button
                         _CallButton(
                           icon: callState.currentCall!.hasVideo ? Icons.videocam : Icons.call,
-                          color: Colors.green,
+                          color: AppTheme.successColor,
                           label: 'Accept',
                           onTap: () {
                             // No navigation: answering flips the state, and the

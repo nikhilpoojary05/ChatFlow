@@ -1,3 +1,5 @@
+import 'package:real_time_chat/services/media_cache_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'package:real_time_chat/core/theme/app_theme.dart';
@@ -18,25 +20,47 @@ class VideoPreviewWidget extends StatefulWidget {
 }
 
 class _VideoPreviewWidgetState extends State<VideoPreviewWidget> {
-  late VideoPlayerController _controller;
+  VideoPlayerController? _controller;
   bool _isInitialized = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.mediaUrl))
-      ..initialize().then((_) {
-        if (mounted) {
-          setState(() {
-            _isInitialized = true;
-          });
-        }
-      });
+    _open();
+  }
+
+  /// Plays from the on-disk copy when there is one, and downloads it when
+  /// there is not.
+  ///
+  /// This used to go straight to `VideoPlayerController.networkUrl`, so the
+  /// same video was re-fetched from Cloudinary every time its bubble scrolled
+  /// into view and on every app launch — a spinner each time, repeated mobile
+  /// data, and nothing playable offline. A cached file opens immediately.
+  Future<void> _open() async {
+    final cache = MediaCacheService.instance;
+
+    var file = await cache.cachedOnly(widget.mediaUrl);
+    file ??= await cache.fileFor(widget.mediaUrl);
+    if (!mounted) return;
+
+    // Falling back to the network keeps a failed download from turning into a
+    // video that simply never plays.
+    _controller = file != null
+        ? VideoPlayerController.file(file)
+        : VideoPlayerController.networkUrl(Uri.parse(widget.mediaUrl));
+
+    try {
+      await _controller!.initialize();
+    } catch (e) {
+      debugPrint('[Video] could not initialise ${widget.mediaUrl}: $e');
+      return;
+    }
+    if (mounted) setState(() => _isInitialized = true);
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -55,10 +79,10 @@ class _VideoPreviewWidgetState extends State<VideoPreviewWidget> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                if (_isInitialized)
+                if (_isInitialized && _controller != null)
                   AspectRatio(
-                    aspectRatio: _controller.value.aspectRatio,
-                    child: VideoPlayer(_controller),
+                    aspectRatio: _controller!.value.aspectRatio,
+                    child: VideoPlayer(_controller!),
                   )
                 else
                   const CircularProgressIndicator(
@@ -120,34 +144,55 @@ class _FullScreenVideoView extends StatefulWidget {
 }
 
 class _FullScreenVideoViewState extends State<_FullScreenVideoView> {
-  late VideoPlayerController _controller;
+  VideoPlayerController? _controller;
   bool _isPlaying = true;
 
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.mediaUrl))
-      ..initialize().then((_) {
-        if (mounted) {
-          setState(() {});
-          _controller.play();
-        }
-      });
+    _open();
+  }
+
+  /// The thumbnail has almost always cached the file by the time anyone taps
+  /// it, so opening full screen is instant rather than a second download of
+  /// bytes already on the device.
+  Future<void> _open() async {
+    final cache = MediaCacheService.instance;
+
+    var file = await cache.cachedOnly(widget.mediaUrl);
+    file ??= await cache.fileFor(widget.mediaUrl);
+    if (!mounted) return;
+
+    _controller = file != null
+        ? VideoPlayerController.file(file)
+        : VideoPlayerController.networkUrl(Uri.parse(widget.mediaUrl));
+
+    try {
+      await _controller!.initialize();
+    } catch (e) {
+      debugPrint('[Video] could not initialise ${widget.mediaUrl}: $e');
+      return;
+    }
+    if (!mounted) return;
+    setState(() {});
+    await _controller!.play();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
   void _togglePlay() {
+    final controller = _controller;
+    if (controller == null) return;
     setState(() {
-      if (_controller.value.isPlaying) {
-        _controller.pause();
+      if (controller.value.isPlaying) {
+        controller.pause();
         _isPlaying = false;
       } else {
-        _controller.play();
+        controller.play();
         _isPlaying = true;
       }
     });
@@ -172,13 +217,13 @@ class _FullScreenVideoViewState extends State<_FullScreenVideoView> {
         child: GestureDetector(
           onTap: _togglePlay,
           child: Center(
-            child: _controller.value.isInitialized
+            child: _controller?.value.isInitialized ?? false
                 ? AspectRatio(
-                    aspectRatio: _controller.value.aspectRatio,
+                    aspectRatio: _controller!.value.aspectRatio,
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
-                        VideoPlayer(_controller),
+                        VideoPlayer(_controller!),
                         if (!_isPlaying)
                           Container(
                             decoration: const BoxDecoration(

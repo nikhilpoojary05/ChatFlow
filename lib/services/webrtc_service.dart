@@ -44,6 +44,20 @@ class WebRtcService {
         'username': 'openrelayproject',
         'credential': 'openrelayproject',
       },
+      // The same free service on the hostname Metered currently documents.
+      // The entry above uses the older name, which is what most copies of this
+      // config on the internet still carry. Listing both means a call does not
+      // depend on which one happens to still be answering: ICE tries every
+      // candidate and keeps whichever connects.
+      {
+        'urls': [
+          'turn:staticauth.openrelay.metered.ca:80',
+          'turn:staticauth.openrelay.metered.ca:443',
+          'turn:staticauth.openrelay.metered.ca:443?transport=tcp',
+        ],
+        'username': 'openrelayproject',
+        'credential': 'openrelayproject',
+      },
     ]
   };
 

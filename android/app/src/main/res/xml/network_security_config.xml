@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Network security configuration for ChatFlow.
+  Network security configuration for Konvo.
   Restricts cleartext (HTTP) traffic and allows Firebase/CDN domains.
 -->
 <network-security-config>

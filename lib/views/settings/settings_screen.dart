@@ -11,18 +11,14 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // We use the theme explicitly to match current brightness
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surfaceColor = isDark ? AppTheme.surfaceDark : AppTheme.surfaceLight;
-    final backgroundColor = isDark ? AppTheme.backgroundDark : AppTheme.backgroundLight;
+    final surfaceColor = AppTheme.surface(context);
+    final backgroundColor = AppTheme.background(context);
 
     return Scaffold(
       backgroundColor: backgroundColor,
       appBar: AppBar(
         title: const Text('Settings'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-          onPressed: () => context.pop(),
-        ),
+        automaticallyImplyLeading: false,
       ),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 16),
@@ -30,25 +26,25 @@ class SettingsScreen extends ConsumerWidget {
           _buildSettingsGroup(context, surfaceColor, [
             _SettingsItem(
               icon: Icons.vpn_key_rounded,
-              color: Colors.blue,
+              color: AppTheme.primaryColor,
               title: 'Account',
               onTap: () => context.push('/profile'),
             ),
             _SettingsItem(
               icon: Icons.lock_rounded,
-              color: Colors.green,
+              color: AppTheme.successColor,
               title: 'Privacy',
               onTap: () => context.push('/settings/privacy'),
             ),
             _SettingsItem(
               icon: Icons.security_rounded,
-              color: Colors.redAccent,
+              color: AppTheme.accentRose,
               title: 'Security (2FA)',
               onTap: () => context.push('/settings/2fa'),
             ),
             _SettingsItem(
               icon: Icons.notifications_rounded,
-              color: Colors.orange,
+              color: AppTheme.attentionColor,
               title: 'Notifications',
               onTap: () => context.push('/settings/notifications'),
             ),
@@ -57,19 +53,19 @@ class SettingsScreen extends ConsumerWidget {
           _buildSettingsGroup(context, surfaceColor, [
             _SettingsItem(
               icon: Icons.palette_rounded,
-              color: Colors.purple,
+              color: AppTheme.accentViolet,
               title: 'Appearance',
               onTap: () => _showAppearanceSheet(context, ref, surfaceColor),
             ),
             _SettingsItem(
               icon: Icons.chat_rounded,
-              color: Colors.teal,
+              color: AppTheme.accentTeal,
               title: 'Chat Settings',
               onTap: () => context.push('/settings/chat_settings'),
             ),
             _SettingsItem(
               icon: Icons.storage_rounded,
-              color: Colors.blueGrey,
+              color: AppTheme.secondaryColor,
               title: 'Storage and Data',
               onTap: () => context.push('/settings/storage'),
             ),
@@ -78,7 +74,7 @@ class SettingsScreen extends ConsumerWidget {
           _buildSettingsGroup(context, surfaceColor, [
             _SettingsItem(
               icon: Icons.help_rounded,
-              color: Colors.indigo,
+              color: AppTheme.accentIndigo,
               title: 'Help',
               onTap: () => context.push('/settings/help'),
             ),

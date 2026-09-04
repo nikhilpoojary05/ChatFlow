@@ -58,16 +58,13 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
       appBar: AppBar(
         backgroundColor: AppTheme.background(context),
         centerTitle: true,
+        automaticallyImplyLeading: false,
         title: Text(
-          'Add Contact',
+          'People',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: AppTheme.onSurface(context),
               ),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: AppTheme.primaryColor),
-          onPressed: () => context.pop(),
         ),
         elevation: 0,
         actions: [
@@ -77,7 +74,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
             tooltip: 'Invite Friends',
             onPressed: () {
               Clipboard.setData(const ClipboardData(
-                  text: 'Hey! Join me on ChatFlow: https://chatflow-ff577.web.app'));
+                  text: 'Hey! Join me on Konvo: https://chatflow-ff577.web.app'));
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text('Invite link copied!'),

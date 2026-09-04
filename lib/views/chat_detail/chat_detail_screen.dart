@@ -1,3 +1,4 @@
+import 'package:real_time_chat/services/media_cache_service.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -300,6 +301,11 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                 ),
               ),
               data: (messages) {
+                // Warms anything the launch prefetch did not reach — an older
+                // conversation, or media that arrived since.
+                unawaited(MediaCacheService.instance
+                    .warm(MediaCacheService.recentMediaUrls(messages)));
+
                 if (messages.isEmpty) {
                   return const EmptyStateWidget(
                     icon: Icons.waving_hand_rounded,
@@ -342,7 +348,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       decoration: BoxDecoration(
-                        color: AppTheme.surfaceVariant,
+                        color: AppTheme.variant(context),
                         borderRadius: BorderRadius.circular(24).copyWith(bottomLeft: Radius.zero),
                       ),
                       child: Text(
@@ -369,11 +375,11 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.block_rounded, size: 32, color: AppTheme.onSurfaceMutedLight),
+                    Icon(Icons.block_rounded, size: 32, color: AppTheme.onSurfaceMuted(context)),
                     const SizedBox(height: 8),
                     Text(
                       'You blocked this user.',
-                      style: TextStyle(color: AppTheme.onSurfaceMutedLight, fontWeight: FontWeight.w600),
+                      style: TextStyle(color: AppTheme.onSurfaceMuted(context), fontWeight: FontWeight.w600),
                     ),
                   ],
                 ),
@@ -502,9 +508,10 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     final isTyping = realTimeChat.isSomeoneTyping(currentUser?.id);
     return AppBar(
       backgroundColor: Theme.of(context).colorScheme.surface,
-      elevation: 1,
-      shadowColor: Colors.black.withValues(alpha: 0.05),
+      elevation: 0,
+      scrolledUnderElevation: 0,
       titleSpacing: 0,
+      shape: Border(bottom: BorderSide(color: AppTheme.border(context))),
       leading: IconButton(
         icon: Icon(Icons.arrow_back_ios_new_rounded,
             size: 20, color: AppTheme.primaryColor),
@@ -519,9 +526,9 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: AppTheme.surfaceVariant,
+                    color: AppTheme.variant(context),
                     shape: BoxShape.circle,
-                    border: Border.all(color: AppTheme.borderLight),
+                    border: Border.all(color: AppTheme.border(context)),
                   ),
                   child: const Icon(Icons.group_rounded, color: AppTheme.primaryColor, size: 20),
                 )
@@ -581,7 +588,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                           color: (realTimeChat.isOtherUserOnline && !realTimeChat.isGroup)
-                              ? AppTheme.primaryColor
+                              ? AppTheme.successColor
                               : Theme.of(context).textTheme.bodySmall?.color,
                         ),
                       ),

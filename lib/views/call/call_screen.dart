@@ -192,7 +192,7 @@ class CallScreen extends ConsumerWidget {
                   ],
                   _ControlButton(
                     icon: Icons.call_end_rounded,
-                    color: Colors.red,
+                    color: AppTheme.errorColor,
                     label: 'End',
                     onTap: notifier.hangUp,
                   ),

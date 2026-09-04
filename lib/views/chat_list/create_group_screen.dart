@@ -164,9 +164,9 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                   width: 56,
                   height: 56,
                   decoration: BoxDecoration(
-                    color: AppTheme.surfaceVariant,
+                    color: AppTheme.variant(context),
                     shape: BoxShape.circle,
-                    border: Border.all(color: AppTheme.borderLight),
+                    border: Border.all(color: AppTheme.border(context)),
                   ),
                   child: const Icon(Icons.group_rounded,
                       color: AppTheme.primaryColor),
@@ -183,8 +183,8 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                           color: AppTheme.primaryColor.withValues(alpha: 0.5),
                         ),
                       ),
-                      enabledBorder: const UnderlineInputBorder(
-                        borderSide: BorderSide(color: AppTheme.borderLight),
+                      enabledBorder: UnderlineInputBorder(
+                        borderSide: BorderSide(color: AppTheme.border(context)),
                       ),
                     ),
                   ),

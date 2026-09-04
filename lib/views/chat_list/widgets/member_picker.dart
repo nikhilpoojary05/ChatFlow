@@ -186,8 +186,8 @@ class _MemberPickerListState extends ConsumerState<MemberPickerList> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Row(
               children: [
-                const Icon(Icons.info_outline_rounded,
-                    size: 16, color: AppTheme.onSurfaceMutedLight),
+                Icon(Icons.info_outline_rounded,
+                    size: 16, color: AppTheme.onSurfaceMuted(context)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -217,8 +217,8 @@ class _MemberPickerListState extends ConsumerState<MemberPickerList> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.group_add_rounded,
-                            size: 40, color: AppTheme.onSurfaceMutedLight),
+                        Icon(Icons.group_add_rounded,
+                            size: 40, color: AppTheme.onSurfaceMuted(context)),
                         const SizedBox(height: 12),
                         Text(
                           'No contacts yet',
@@ -343,8 +343,8 @@ class SelectedMembersStrip extends StatelessWidget {
                             color: Theme.of(context).colorScheme.surface,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.cancel_rounded,
-                              size: 18, color: AppTheme.onSurfaceMutedLight),
+                          child: Icon(Icons.cancel_rounded,
+                              size: 18, color: AppTheme.onSurfaceMuted(context)),
                         ),
                       ),
                     ),
