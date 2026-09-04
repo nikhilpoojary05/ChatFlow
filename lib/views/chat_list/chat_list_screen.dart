@@ -1,3 +1,4 @@
+import 'package:real_time_chat/services/chat_prefs_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:real_time_chat/views/shared/offline_banner.dart';
 import 'package:real_time_chat/providers/media_provider.dart';
@@ -44,8 +45,27 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
   String _query = '';
   final TextEditingController _searchController = TextEditingController();
 
-  /// Applies the search box and the selected chip.
+  /// Applies the search box, the selected chip, and this device's per-chat
+  /// preferences.
+  ///
+  /// Pinned chats are lifted to the top and cleared ones are dropped, both
+  /// read from [ChatPrefsService] rather than the model, whose isPinned and
+  /// isMuted are rebuilt as false from every Firestore snapshot.
   List<CachedChatModel> _visible(List<CachedChatModel> chats) {
+    final filtered = _matching(chats)
+        .where((c) => !ChatPrefsService.isHidden(c.chatId, c.lastMessageTime))
+        .toList();
+
+    filtered.sort((a, b) {
+      final aPinned = ChatPrefsService.isPinned(a.chatId);
+      final bPinned = ChatPrefsService.isPinned(b.chatId);
+      if (aPinned != bPinned) return aPinned ? -1 : 1;
+      return b.lastMessageTime.compareTo(a.lastMessageTime);
+    });
+    return filtered;
+  }
+
+  List<CachedChatModel> _matching(List<CachedChatModel> chats) {
     return chats.where((chat) {
       switch (_filter) {
         case _ChatFilter.unread:
@@ -75,6 +95,10 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(mediaPrefetchProvider);
     });
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -292,6 +316,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                         return _ChatList(
                           chats: _visible(cached),
                           currentUserId: currentUser?.id,
+                          onChanged: _refresh,
                         );
                       }
                       return const ChatListShimmer();
@@ -310,6 +335,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                         return _ChatList(
                           chats: cached,
                           currentUserId: currentUser?.id,
+                          onChanged: _refresh,
                         );
                       }
                       return EmptyStateWidget(
@@ -358,6 +384,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                       return _ChatList(
                         chats: visible,
                         currentUserId: currentUser?.id,
+                        onChanged: _refresh,
                       );
                     },
                   ),
@@ -375,12 +402,20 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
 // ── Chat list ─────────────────────────────────────────────────────────────
 
 class _ChatList extends StatelessWidget {
-  const _ChatList({required this.chats, this.currentUserId});
+  const _ChatList({
+    required this.chats,
+    this.currentUserId,
+    required this.onChanged,
+  });
 
   final List<CachedChatModel> chats;
 
   /// Used to exclude our own typing signal from the indicator.
   final String? currentUserId;
+
+  /// Preferences live outside the Firestore stream, so toggling one produces
+  /// no snapshot and nothing would repaint without this.
+  final VoidCallback onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -396,6 +431,7 @@ class _ChatList extends StatelessWidget {
           chat: chats[index],
           index: index,
           currentUserId: currentUserId,
+          onChanged: onChanged,
         );
       },
     );
@@ -447,16 +483,59 @@ class _ChatTile extends StatelessWidget {
   const _ChatTile({
     required this.chat,
     required this.index,
+    required this.onChanged,
     this.currentUserId,
   });
 
   final CachedChatModel chat;
   final int index;
   final String? currentUserId;
+  final VoidCallback onChanged;
+
+  /// Clearing a conversation removes it from this device only.
+  ///
+  /// The Firestore document is shared with the other person, so deleting it
+  /// would wipe their history too. Destructive and irreversible for someone
+  /// who did not ask for it — so this clears the local copy and hides the row,
+  /// and the chat returns if they message again.
+  Future<void> _confirmClear(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete chat'),
+        content: Text(
+          'This removes ${chat.otherUserName} from your list and deletes the '
+          'saved messages on this device. It does not delete the conversation '
+          'for them, and the chat comes back if they message you again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text(
+              'Delete',
+              style: TextStyle(
+                  color: AppTheme.errorColor, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+    await HiveService.clearChatMessages(chat.chatId);
+    await ChatPrefsService.clear(chat.chatId);
+    onChanged();
+  }
 
   @override
   Widget build(BuildContext context) {
     final hasUnread = chat.unreadCount > 0;
+    final isPinned = ChatPrefsService.isPinned(chat.chatId);
+    final isMuted = ChatPrefsService.isMuted(chat.chatId);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
@@ -466,13 +545,15 @@ class _ChatTile extends StatelessWidget {
         motion: const DrawerMotion(),
         children: [
           SlidableAction(
-            onPressed: (_) {
-              // TODO: Implement pin in Hive
+            onPressed: (context) async {
+              final pinned = await ChatPrefsService.togglePin(chat.chatId);
+              onChanged();
+              _toast(context, pinned ? 'Pinned' : 'Unpinned');
             },
             backgroundColor: AppTheme.primaryColor,
             foregroundColor: Colors.white,
-            icon: chat.isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-            label: chat.isPinned ? 'Unpin' : 'Pin',
+            icon: isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+            label: isPinned ? 'Unpin' : 'Pin',
           ),
         ],
       ),
@@ -480,18 +561,20 @@ class _ChatTile extends StatelessWidget {
         motion: const DrawerMotion(),
         children: [
           SlidableAction(
-            onPressed: (_) {
-              // TODO: Implement mute in Hive
+            onPressed: (context) async {
+              final muted = await ChatPrefsService.toggleMute(chat.chatId);
+              onChanged();
+              _toast(context, muted ? 'Muted' : 'Unmuted');
             },
             backgroundColor: AppTheme.attentionColor,
             foregroundColor: Colors.white,
-            icon: chat.isMuted ? Icons.notifications_active_rounded : Icons.notifications_off_rounded,
-            label: chat.isMuted ? 'Unmute' : 'Mute',
+            icon: isMuted
+                ? Icons.notifications_active_rounded
+                : Icons.notifications_off_rounded,
+            label: isMuted ? 'Unmute' : 'Mute',
           ),
           SlidableAction(
-            onPressed: (_) {
-              // TODO: Implement delete in Hive & Firestore
-            },
+            onPressed: (context) => _confirmClear(context),
             backgroundColor: AppTheme.errorColor,
             foregroundColor: Colors.white,
             icon: Icons.delete_outline_rounded,
@@ -559,6 +642,18 @@ class _ChatTile extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (isMuted) ...[
+                          const SizedBox(width: 6),
+                          Icon(Icons.notifications_off_rounded,
+                              size: 14,
+                              color: AppTheme.onSurfaceMuted(context)),
+                        ],
+                        if (isPinned) ...[
+                          const SizedBox(width: 6),
+                          Icon(Icons.push_pin_rounded,
+                              size: 14,
+                              color: AppTheme.onSurfaceMuted(context)),
+                        ],
                         const SizedBox(width: 8),
                         Text(
                           AppDateUtils.formatChatListTime(chat.lastMessageTime),
@@ -703,3 +798,18 @@ class _NewChatFab extends StatelessWidget {
   }
 }
 
+/// Brief confirmation that a swipe action landed.
+///
+/// Without it the row simply slides shut and it is not obvious anything
+/// happened — which is how these actions read even once they work.
+void _toast(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+}

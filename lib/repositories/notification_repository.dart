@@ -1,3 +1,4 @@
+import 'package:real_time_chat/services/chat_prefs_service.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -181,9 +182,22 @@ class NotificationRepository {
   /// Routes an incoming push to the right presentation.
   Future<void> _handleMessage(RemoteMessage message) async {
     if (message.data['type'] == 'incoming_call') {
+      // A muted conversation still rings. Muting is about not being pestered
+      // by messages; silently dropping someone's call is a different promise
+      // and not one this action makes.
       await showIncomingCall(message.data);
       return;
     }
+
+    // Honour a muted chat. The relay has no idea which conversations this
+    // device has muted — that preference is deliberately local — so the push
+    // still arrives and is discarded here.
+    final chatId = message.data['chatId'] as String?;
+    if (chatId != null && ChatPrefsService.isMuted(chatId)) {
+      debugPrint('[Push] suppressed: $chatId is muted on this device');
+      return;
+    }
+
     await _handleForegroundMessage(message);
   }
 

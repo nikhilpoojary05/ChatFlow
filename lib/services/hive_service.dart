@@ -1,3 +1,4 @@
+import 'package:real_time_chat/services/chat_prefs_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:real_time_chat/core/constants/app_constants.dart';
@@ -34,6 +35,7 @@ class HiveService {
 
     _messagesBox = await _openBox<MessageModel>(AppConstants.hiveMessagesBox);
     _chatsBox = await _openBox<CachedChatModel>(AppConstants.hiveChatsBox);
+    await ChatPrefsService.init();
   }
 
   /// Opens a box, discarding it and starting fresh if it cannot be read.
@@ -135,6 +137,7 @@ class HiveService {
   static Future<void> clearAll() async {
     await _messagesBox.clear();
     await _chatsBox.clear();
+    await ChatPrefsService.clearAll();
   }
 
   /// Closes all open Hive boxes. Call on app dispose.
