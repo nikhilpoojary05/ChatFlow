@@ -118,6 +118,7 @@ class _FullScreenVideoView extends StatefulWidget {
 class _FullScreenVideoViewState extends State<_FullScreenVideoView> {
   VideoPlayerController? _controller;
   bool _isPlaying = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -142,7 +143,10 @@ class _FullScreenVideoViewState extends State<_FullScreenVideoView> {
     try {
       await _controller!.initialize();
     } catch (e) {
+      // Offline with nothing cached lands here. Previously this returned
+      // silently and left a spinner turning forever with no explanation.
       debugPrint('[Video] could not initialise ${widget.mediaUrl}: $e');
+      if (mounted) setState(() => _failed = true);
       return;
     }
     if (!mounted) return;
@@ -189,7 +193,9 @@ class _FullScreenVideoViewState extends State<_FullScreenVideoView> {
         child: GestureDetector(
           onTap: _togglePlay,
           child: Center(
-            child: _controller?.value.isInitialized ?? false
+            child: _failed
+                ? const _VideoUnavailable()
+                : _controller?.value.isInitialized ?? false
                 ? AspectRatio(
                     aspectRatio: _controller!.value.aspectRatio,
                     child: Stack(
@@ -217,6 +223,41 @@ class _FullScreenVideoViewState extends State<_FullScreenVideoView> {
                   ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Shown when a video cannot be opened — almost always offline with nothing
+/// cached for it yet.
+class _VideoUnavailable extends StatelessWidget {
+  const _VideoUnavailable();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.cloud_off_rounded, color: Colors.white70, size: 44),
+          SizedBox(height: 14),
+          Text(
+            "This video hasn't been downloaded yet",
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w600),
+          ),
+          SizedBox(height: 6),
+          Text(
+            'Connect to the internet once and it will be saved for offline '
+            'viewing.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white60, fontSize: 13),
+          ),
+        ],
       ),
     );
   }

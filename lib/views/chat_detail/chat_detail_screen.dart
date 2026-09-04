@@ -1,3 +1,4 @@
+import 'package:real_time_chat/views/shared/offline_banner.dart';
 import 'package:real_time_chat/services/media_cache_service.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -226,6 +227,8 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
         ),
         child: Column(
           children: [
+            const OfflineBanner(),
+
             // ── Message list ─────────────────────────────────────────────────
           Expanded(
             child: messagesAsync.when(
@@ -255,9 +258,38 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                 return const AppLoadingIndicator(
                     label: 'Loading messages...');
               },
+              // Losing signal must not hide messages already on the
+              // device. The error card only appears when the cache is empty
+              // too, which is the one case where there is nothing to show.
+              //
               // Sits on a solid card: the chat wallpaper used to show straight
               // through this, which made the message unreadable.
-              error: (e, _) => Center(
+              error: (e, _) {
+                final cached = _initialCachedMessages;
+                if (cached.isNotEmpty) {
+                  return _MessageList(
+                    messages: cached,
+                    newestMessageId: _lastAnimatedMessageId,
+                    currentUserId: currentUser?.id ?? '',
+                    scrollController: _scrollController,
+                    onReply: (msg) => _setReply(msg.text ?? 'Media'),
+                    onForward: (msg) => _showForwardSheet(msg),
+                    onReact: (msg, emoji) =>
+                        ref.read(chatNotifierProvider.notifier).addReaction(
+                              chatId: chatId,
+                              messageId: msg.id,
+                              emoji: emoji,
+                              userId: currentUser?.id ?? '',
+                            ),
+                    onDeleteForEveryone: (msg) => ref
+                        .read(chatNotifierProvider.notifier)
+                        .deleteMessageForEveryone(
+                          chatId: chatId,
+                          messageId: msg.id,
+                        ),
+                  );
+                }
+                return Center(
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 32),
                   padding: const EdgeInsets.symmetric(
@@ -299,7 +331,8 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                     ],
                   ),
                 ),
-              ),
+                );
+              },
               data: (messages) {
                 // Warms anything the launch prefetch did not reach — an older
                 // conversation, or media that arrived since.

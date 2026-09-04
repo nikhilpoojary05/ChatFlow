@@ -1,3 +1,4 @@
+import 'package:real_time_chat/views/shared/offline_banner.dart';
 import 'package:real_time_chat/providers/media_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -200,6 +201,8 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
               ),
             ),
 
+            const OfflineBanner(),
+
             // Search
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
@@ -276,15 +279,30 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                     },
                     // A raw exception string told the user nothing they could
                     // act on. Say what it means and offer the retry.
-                    error: (e, _) => EmptyStateWidget(
-                      icon: Icons.wifi_off_rounded,
-                      title: "Can't reach Konvo",
-                      subtitle:
-                          'Your conversations are safe. Check your connection '
-                          'and try again.',
-                      actionLabel: 'Retry',
-                      onAction: () => ref.invalidate(chatListStreamProvider),
-                    ),
+                    // An error is not a reason to hide conversations that are
+                    // already on the device. Losing signal used to replace the
+                    // whole list with a Retry button, even though every chat
+                    // was sitting in Hive the entire time. The error screen is
+                    // now the last resort, for when there is genuinely nothing
+                    // to show.
+                    error: (e, _) {
+                      final cached = _visible(HiveService.getCachedChats());
+                      if (cached.isNotEmpty) {
+                        return _ChatList(
+                          chats: cached,
+                          currentUserId: currentUser?.id,
+                        );
+                      }
+                      return EmptyStateWidget(
+                        icon: Icons.wifi_off_rounded,
+                        title: "Can't reach Konvo",
+                        subtitle:
+                            'Your conversations are safe. Check your connection '
+                            'and try again.',
+                        actionLabel: 'Retry',
+                        onAction: () => ref.invalidate(chatListStreamProvider),
+                      );
+                    },
                     data: (chats) {
                       HiveService.cacheChats(chats);
 
