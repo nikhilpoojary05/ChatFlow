@@ -69,8 +69,10 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 /// Must be top level and annotated, because it is invoked in its own isolate
 /// with no reference to anything main() built.
 @pragma('vm:entry-point')
-void notificationTapBackground(NotificationResponse response) {
-  NotificationRepository().handleBackgroundAction(response);
+Future<void> notificationTapBackground(NotificationResponse response) async {
+  // Returning a Future rather than void, and awaiting it, so the isolate stays
+  // alive until the action's writes have actually landed.
+  await NotificationRepository().handleBackgroundAction(response);
 }
 
 /// Manages Firebase Cloud Messaging and local notification display.
@@ -339,7 +341,7 @@ class NotificationRepository {
     } catch (e) {
       debugPrint('[Push] background prefs unavailable: $e');
     }
-    _handleNotificationResponse(response);
+    await _handleNotificationResponse(response);
   }
 
   /// Whether this isolate's plugin has been initialised.
@@ -391,7 +393,16 @@ class NotificationRepository {
   ///
   /// Previously only the body tap was wired, so every action button would have
   /// been dead on arrival.
-  void _handleNotificationResponse(NotificationResponse response) {
+  /// Runs the action a notification button asked for.
+  ///
+  /// Returns a Future, and every branch awaits its work rather than firing it
+  /// with `unawaited`. That distinction is the whole bug: in the background
+  /// isolate this callback returning is the signal that the work is done, and
+  /// Android tears the isolate down immediately afterwards. Fire-and-forget
+  /// meant the Firestore write for a reply, and the Hive write for a mute, were
+  /// still in flight when the process died — so the buttons were correctly
+  /// wired, correctly routed, correctly authenticated, and still did nothing.
+  Future<void> _handleNotificationResponse(NotificationResponse response) async {
     final payload = response.payload;
     final chatId = _chatIdFrom(payload);
 
@@ -408,25 +419,31 @@ class NotificationRepository {
             ? payload!.substring(5)
             : null;
         if (callId != null && callId.isNotEmpty) {
-          unawaited(_declineCall(callId));
+          await _declineCall(callId);
         }
         return;
 
       case _replyAction:
         final text = response.input?.trim();
         if (chatId != null && text != null && text.isNotEmpty) {
-          unawaited(_replyFromNotification(chatId, text));
+          await _replyFromNotification(chatId, text);
         }
         return;
 
       case _markReadAction:
-        if (chatId != null) unawaited(_markReadFromNotification(chatId));
+        if (chatId != null) await _markReadFromNotification(chatId);
         return;
 
       case _muteAction:
         if (chatId != null) {
-          unawaited(ChatPrefsService.toggleMute(chatId));
-          unawaited(_localNotifications.cancel(chatId.hashCode));
+          await ChatPrefsService.toggleMute(chatId);
+          try {
+            await _localNotifications.cancel(chatId.hashCode);
+          } catch (e) {
+            // The plugin may not be initialised in this isolate; the mute is
+            // already saved, which is the part that matters.
+            debugPrint('[Push] could not dismiss notification: $e');
+          }
         }
         return;
 
