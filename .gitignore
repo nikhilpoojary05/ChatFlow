@@ -68,3 +68,12 @@ android/key.properties
 
 # wrangler local state (contains your Cloudflare account id)
 worker/.wrangler/
+
+# Local secrets. Never committed: the repo is public.
+#   worker/.dev.vars is where wrangler reads secrets for local runs, so it
+#   would hold the Firebase service-account key.
+.env
+.env.*
+worker/.dev.vars
+*service-account*.json
+*-adminsdk-*.json
