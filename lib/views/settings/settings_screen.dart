@@ -1,3 +1,4 @@
+import 'package:real_time_chat/services/call_permission_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,6 +24,66 @@ class SettingsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 16),
         children: [
+          // Only rendered while the permission is actually missing, so it
+          // disappears the moment it is granted rather than nagging forever.
+          // It lives here instead of on the chat list because it is a setting,
+          // not news — but it cannot be dropped entirely: Android 14 denies
+          // this by default and calls silently stop reaching the lock screen
+          // until the user grants it, with nothing anywhere explaining why.
+          FutureBuilder<bool>(
+            future: CallPermissionService.canShowFullScreenCalls(),
+            builder: (context, snapshot) {
+              if (snapshot.data != false) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Material(
+                  color: AppTheme.attentionColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: CallPermissionService.openSettings,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.phone_locked_rounded,
+                              color: AppTheme.attentionColor, size: 22),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Allow full-screen calls',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.onSurface(context),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Calls will not appear on your lock screen '
+                                  'until this is turned on.',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    height: 1.35,
+                                    color: AppTheme.onSurfaceMuted(context),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right_rounded,
+                              color: AppTheme.onSurfaceMuted(context)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+
           _buildSettingsGroup(context, surfaceColor, [
             _SettingsItem(
               icon: Icons.vpn_key_rounded,

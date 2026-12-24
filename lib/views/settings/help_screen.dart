@@ -1,3 +1,4 @@
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:real_time_chat/core/theme/app_theme.dart';
@@ -37,10 +38,25 @@ class HelpScreen extends StatelessWidget {
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
             ),
           ),
+          // Read from the running build rather than hardcoded.
+          //
+          // This said "Version 1.0.0+1" through fourteen releases, because it
+          // was a string literal nobody updated. Anyone checking here to see
+          // whether an update had installed would conclude it had not - which
+          // makes every shipped fix look like no change at all.
           Center(
-            child: Text(
-              'Version 1.0.0+1',
-              style: TextStyle(color: AppTheme.onSurfaceMuted(context)),
+            child: FutureBuilder<PackageInfo>(
+              future: PackageInfo.fromPlatform(),
+              builder: (context, snapshot) {
+                final info = snapshot.data;
+                final label = info == null
+                    ? 'Version…'
+                    : 'Version ${info.version} (${info.buildNumber})';
+                return Text(
+                  label,
+                  style: TextStyle(color: AppTheme.onSurfaceMuted(context)),
+                );
+              },
             ),
           ),
           const SizedBox(height: 48),
@@ -61,12 +77,14 @@ class HelpScreen extends StatelessWidget {
       leading: Icon(icon, color: AppTheme.primaryColor),
       title: Text(title),
       trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () {
+      onTap: () async {
         if (title == 'App Info') {
+          final info = await PackageInfo.fromPlatform();
+          if (!context.mounted) return;
           showAboutDialog(
             context: context,
             applicationName: 'Konvo',
-            applicationVersion: '1.0.0+1',
+            applicationVersion: '${info.version} (${info.buildNumber})',
             applicationIcon: Container(
               width: 48,
               height: 48,

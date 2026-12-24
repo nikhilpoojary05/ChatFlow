@@ -27,9 +27,14 @@ service cloud.firestore {
     // ── Usernames collection (Unique Auth) ──────────────────────────────────
     match /usernames/{username} {
       // Availability checks happen during sign-up, before the user is
-      // authenticated, so this has to stay publicly readable. Documents hold
+      // authenticated, so a single lookup has to stay public. Documents hold
       // only a `uid` — never an email, display name, or any other PII.
-      allow read: if true;
+      //
+      // `get`, not `read`: `read` also grants `list`, which let anyone with
+      // the public API key download every username and its uid in one call.
+      // The app only ever fetches one name by id (AuthRepository, the
+      // `.doc(normalizedUsername).get()` calls), so nothing needs to list.
+      allow get: if true;
 
       // Can only claim if they are assigning it to themselves.
       allow create: if isAuthenticated()

@@ -508,22 +508,28 @@ async function sendFcm(projectId, accessToken, { token, title, body, chatId, sen
       body: JSON.stringify({
         message: {
           token,
-          notification: { title, body },
+          // Deliberately data-only, with no `notification` block.
+          //
+          // A notification payload is rendered by Android itself whenever the
+          // app is not in the foreground. That sounds convenient, and it is
+          // why messages appeared reliably - but a system-rendered
+          // notification is not the app's, so it cannot carry the app's Reply,
+          // Mark as read and Mute buttons. Those existed only in the
+          // foreground, where the app builds the notification itself.
+          //
+          // Data-only means the app renders it in every state, so the actions
+          // are always there. The cost is that delivery now depends on the
+          // background isolate waking, which is why priority stays high.
           data: {
             chatId: String(chatId),
             senderId: String(senderId),
+            title: String(title),
+            body: String(body),
             click_action: 'FLUTTER_NOTIFICATION_CLICK',
           },
           android: {
             priority: 'high',
             collapse_key: chatId,
-            notification: {
-              // Must match AppConstants.notificationChannelId.
-              channel_id: 'chat_messages',
-              sound: 'default',
-              // Coalesce per conversation rather than stacking endlessly.
-              tag: chatId,
-            },
           },
           apns: {
             headers: { 'apns-collapse-id': chatId },

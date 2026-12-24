@@ -10,6 +10,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:real_time_chat/repositories/chat_repository.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:real_time_chat/core/constants/app_constants.dart';
 import 'package:real_time_chat/services/chat_prefs_service.dart';
 
@@ -42,7 +43,36 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   // displayed by the OS without any help from us.
   if (message.data['type'] == 'incoming_call') {
     await NotificationRepository().showIncomingCall(message.data);
+    return;
   }
+
+  // Messages arrive data-only now, so nothing displays them unless the app
+  // does. In exchange the notification is ours, which is the only way its
+  // action buttons can exist at all outside the foreground.
+  try {
+    await Hive.initFlutter();
+    await ChatPrefsService.init();
+  } catch (e) {
+    debugPrint('[FCM] background prefs unavailable: $e');
+  }
+  await NotificationRepository().showMessageNotification(message);
+}
+
+/// Handles a notification action tapped while the app is not in the
+/// foreground.
+///
+/// flutter_local_notifications routes these to a *separate* entry point from
+/// the foreground callback, and only if one is registered. None was, so Reply,
+/// Mark as read and Mute did nothing the moment the app left the foreground —
+/// which is almost always, since a notification is what brings you back to it.
+///
+/// Must be top level and annotated, because it is invoked in its own isolate
+/// with no reference to anything main() built.
+@pragma('vm:entry-point')
+Future<void> notificationTapBackground(NotificationResponse response) async {
+  // Returning a Future rather than void, and awaiting it, so the isolate stays
+  // alive until the action's writes have actually landed.
+  await NotificationRepository().handleBackgroundAction(response);
 }
 
 /// Manages Firebase Cloud Messaging and local notification display.
@@ -147,6 +177,9 @@ class NotificationRepository {
       initSettings,
       // Tapping a notification we raised ourselves while the app was open.
       onDidReceiveNotificationResponse: _handleNotificationResponse,
+      // ...and the same tap when it is not. Without this the action buttons
+      // are inert everywhere except the foreground.
+      onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
     _localsReady = true;
 
@@ -218,15 +251,8 @@ class NotificationRepository {
       return;
     }
 
-    // Honour a muted chat. The relay has no idea which conversations this
-    // device has muted — that preference is deliberately local — so the push
-    // still arrives and is discarded here.
-    final chatId = message.data['chatId'] as String?;
-    if (chatId != null && ChatPrefsService.isMuted(chatId)) {
-      debugPrint('[Push] suppressed: $chatId is muted on this device');
-      return;
-    }
-
+    // Muting is checked inside showMessageNotification, so both isolates
+    // honour it rather than only the foreground one.
     await _handleForegroundMessage(message);
   }
 
@@ -297,6 +323,27 @@ class NotificationRepository {
     );
   }
 
+  /// Runs an action tapped while the app was backgrounded or closed.
+  ///
+  /// Firebase is not initialised in this isolate, so every Firestore write the
+  /// actions perform would throw without this.
+  Future<void> handleBackgroundAction(NotificationResponse response) async {
+    try {
+      await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform);
+    } catch (_) {
+      // Already initialised for this isolate.
+    }
+    // Mute is stored in Hive, which also has to be opened here.
+    try {
+      await Hive.initFlutter();
+      await ChatPrefsService.init();
+    } catch (e) {
+      debugPrint('[Push] background prefs unavailable: $e');
+    }
+    await _handleNotificationResponse(response);
+  }
+
   /// Whether this isolate's plugin has been initialised.
   static bool _localsReady = false;
 
@@ -328,6 +375,7 @@ class NotificationRepository {
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       ),
       onDidReceiveNotificationResponse: _handleNotificationResponse,
+      onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
 
     _localsReady = true;
@@ -345,7 +393,16 @@ class NotificationRepository {
   ///
   /// Previously only the body tap was wired, so every action button would have
   /// been dead on arrival.
-  void _handleNotificationResponse(NotificationResponse response) {
+  /// Runs the action a notification button asked for.
+  ///
+  /// Returns a Future, and every branch awaits its work rather than firing it
+  /// with `unawaited`. That distinction is the whole bug: in the background
+  /// isolate this callback returning is the signal that the work is done, and
+  /// Android tears the isolate down immediately afterwards. Fire-and-forget
+  /// meant the Firestore write for a reply, and the Hive write for a mute, were
+  /// still in flight when the process died — so the buttons were correctly
+  /// wired, correctly routed, correctly authenticated, and still did nothing.
+  Future<void> _handleNotificationResponse(NotificationResponse response) async {
     final payload = response.payload;
     final chatId = _chatIdFrom(payload);
 
@@ -362,25 +419,31 @@ class NotificationRepository {
             ? payload!.substring(5)
             : null;
         if (callId != null && callId.isNotEmpty) {
-          unawaited(_declineCall(callId));
+          await _declineCall(callId);
         }
         return;
 
       case _replyAction:
         final text = response.input?.trim();
         if (chatId != null && text != null && text.isNotEmpty) {
-          unawaited(_replyFromNotification(chatId, text));
+          await _replyFromNotification(chatId, text);
         }
         return;
 
       case _markReadAction:
-        if (chatId != null) unawaited(_markReadFromNotification(chatId));
+        if (chatId != null) await _markReadFromNotification(chatId);
         return;
 
       case _muteAction:
         if (chatId != null) {
-          unawaited(ChatPrefsService.toggleMute(chatId));
-          unawaited(_localNotifications.cancel(chatId.hashCode));
+          await ChatPrefsService.toggleMute(chatId);
+          try {
+            await _localNotifications.cancel(chatId.hashCode);
+          } catch (e) {
+            // The plugin may not be initialised in this isolate; the mute is
+            // already saved, which is the part that matters.
+            debugPrint('[Push] could not dismiss notification: $e');
+          }
         }
         return;
 
@@ -395,10 +458,34 @@ class NotificationRepository {
     return payload;
   }
 
+  /// The signed-in user, waiting for auth to restore if it has not yet.
+  ///
+  /// `currentUser` is populated asynchronously after Firebase.initializeApp,
+  /// and a background isolate reaches these actions immediately after
+  /// initialising. Reading it synchronously therefore returned null, and both
+  /// Reply and Mark as read gave up at their first line without a trace - the
+  /// buttons were wired correctly and simply had no user to act as.
+  Future<String?> _awaitUid() async {
+    final auth = FirebaseAuth.instance;
+    final immediate = auth.currentUser?.uid;
+    if (immediate != null) return immediate;
+
+    try {
+      final user = await auth
+          .authStateChanges()
+          .firstWhere((u) => u != null)
+          .timeout(const Duration(seconds: 8));
+      return user?.uid;
+    } catch (e) {
+      debugPrint('[Push] no signed-in user in this isolate: $e');
+      return null;
+    }
+  }
+
   /// Sends a reply typed straight into the notification shade.
   Future<void> _replyFromNotification(String chatId, String text) async {
     try {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
+      final uid = await _awaitUid();
       if (uid == null) return;
 
       // Written through Firestore directly rather than the repository, because
@@ -456,7 +543,7 @@ class NotificationRepository {
   /// is not even the right field — it is `unreadCounts`, plural.
   Future<void> _markReadFromNotification(String chatId) async {
     try {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
+      final uid = await _awaitUid();
       if (uid == null) return;
 
       await ChatRepository().markMessagesAsRead(
@@ -498,20 +585,40 @@ class NotificationRepository {
 
   /// Displays a local notification when a message arrives while the app is open.
   Future<void> _handleForegroundMessage(RemoteMessage message) async {
-    final notification = message.notification;
-    if (notification == null) return;
+    await showMessageNotification(message);
+  }
 
-    debugPrint('[FCM] Foreground: ${notification.title}');
+  /// Renders a message notification, from either isolate.
+  ///
+  /// Reads the title and body from the data payload with the notification
+  /// block as a fallback. The relay now sends messages data-only precisely so
+  /// this runs in every state: while FCM rendered the notification itself in
+  /// the background, the app was never involved and the action buttons simply
+  /// did not exist there.
+  Future<void> showMessageNotification(RemoteMessage message) async {
+    await _ensureLocalNotificationsReady();
 
     final chatId = message.data['chatId'] as String?;
+    if (chatId != null && ChatPrefsService.isMuted(chatId)) {
+      debugPrint('[Push] suppressed: $chatId is muted on this device');
+      return;
+    }
+
+    final notification = message.notification;
+    final title =
+        (message.data['title'] as String?) ?? notification?.title ?? 'Konvo';
+    final body =
+        (message.data['body'] as String?) ?? notification?.body ?? 'New message';
+
+    debugPrint('[FCM] Showing message notification for $chatId');
 
     await _localNotifications.show(
       // Keyed on the conversation, not the message, so a second message
       // replaces the first rather than stacking a separate notification per
       // message — and so an action can dismiss the right one.
-      chatId?.hashCode ?? notification.hashCode,
-      notification.title,
-      notification.body,
+      chatId?.hashCode ?? title.hashCode,
+      title,
+      body,
       payload: chatId,
       NotificationDetails(
         android: AndroidNotificationDetails(

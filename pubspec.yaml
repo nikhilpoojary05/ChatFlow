@@ -1,7 +1,7 @@
 name: real_time_chat
 description: A production-grade real-time chat and media sharing app.
 publish_to: none
-version: 1.6.2+12
+version: 1.7.4+17
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -72,6 +72,7 @@ dependencies:
   firebase_crashlytics: ^4.3.10
   flutter_ringtone_player: ^4.0.0+4
   vibration: ^3.1.8
+  package_info_plus: ^9.0.1
 
 dev_dependencies:
   flutter_launcher_icons: ^0.14.1
